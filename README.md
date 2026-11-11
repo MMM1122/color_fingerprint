@@ -22,6 +22,9 @@ Supabase. **To put it live, follow [DEPLOY.md](DEPLOY.md).**
 
 **What's in it**
 
+- **Listen now:** visitors can skip the test and hear music in a generic default palette straight away
+  ("Listen now in default colors" on the landing page). The setup and safety screen still comes first.
+  The visualizer says the colors aren't theirs and offers "Find your own colors" (resumes a test in progress).
 - **Phase 1:** landing, setup and safety, a 60-trial calibration (piano, pure tone, bowed strings and a sung
   "ah" × 5 notes × 3 repeats), results story, immersive visualizer with built-in tracks and file upload,
   local save and JSON export/import.

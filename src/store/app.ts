@@ -36,6 +36,9 @@ type State = {
   prefs: Prefs;
   progress: CalibrationProgress | null;
   fingerprint: Fingerprint | null;
+  /** Came from "Listen now": setup offers the visualizer first. */
+  listenFirst: boolean;
+  setListenFirst(v: boolean): void;
   go(screen: Screen): void;
   setPrefs(p: Partial<Prefs>): void;
   completeSetup(): void;
@@ -71,6 +74,8 @@ export const useApp = create<State>((set, get) => ({
   prefs: load<Prefs>('prefs') ?? { reducedMotion: osReducedMotion() },
   progress: load<CalibrationProgress>('progress'),
   fingerprint: rebuild(loadFingerprint()),
+  listenFirst: false,
+  setListenFirst: (v) => set({ listenFirst: v }),
 
   go: (screen) => {
     set({ screen });

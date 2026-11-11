@@ -313,3 +313,25 @@ test('picker: shade plane snaps to what the screen can show; hex field sets an e
   await expect(hex).toHaveValue('#3a7bd5');
   await page.screenshot({ path: '/tmp/picker.png', fullPage: true });
 });
+
+test('listen now: default colors without the test, then find your own colors from the visualizer', async ({ page }) => {
+  await page.goto('/');
+  if (process.env.SHOTS) await page.screenshot({ path: '/tmp/listen-landing.png' });
+  await page.getByRole('button', { name: 'Listen now in default colors' }).click();
+  await page.getByLabel(/wearing headphones/).check();
+  await page.getByLabel(/moving light and color/).check();
+  await page.getByRole('button', { name: 'Play test tone' }).click();
+  await page.getByRole('button', { name: 'Play test tone again' }).waitFor();
+  await page.getByRole('button', { name: 'Hear music in default colors' }).click();
+  await expect(page.getByText(/sparks in a default color/)).toBeVisible();
+  await page.getByRole('button', { name: 'Start the visualizer' }).click();
+  await page.mouse.move(300, 300);
+  await expect(page.getByText('These are generic default colors, not yours.')).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: '/tmp/listen-viz.png' });
+  await expect(page.locator('.immersive .status')).toContainText(/Closest to/, { timeout: 30000 });
+  // No personal colors yet, so no toggle.
+  await expect(page.getByRole('button', { name: 'Your colors' })).toHaveCount(0);
+  await page.mouse.move(310, 300);
+  await page.getByRole('button', { name: /Find your own colors/ }).click();
+  await expect(page.locator('[data-stimulus]')).toBeVisible({ timeout: 15000 });
+});

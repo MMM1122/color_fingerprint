@@ -48,7 +48,7 @@ function Preview({ still }: { still: boolean }) {
 }
 
 export default function Landing() {
-  const { go, fingerprint, progress, prefs, startRetest } = useApp();
+  const { go, fingerprint, progress, prefs, startRetest, setListenFirst } = useApp();
   const due = !progress && fingerprint && retestDue(fingerprint.sessions[fingerprint.sessions.length - 1]);
   return (
     <div className="landing">
@@ -62,11 +62,27 @@ export default function Landing() {
         <h1>What does music look like to you?</h1>
         <p>Listen to a few sounds, pick the colors they bring to mind, then hear music in your own colors.</p>
         <div className="row" style={{ marginTop: '1.75rem' }}>
-          <button className="primary" onClick={() => go('setup')}>
+          <button
+            className="primary"
+            onClick={() => {
+              setListenFirst(false);
+              go('setup');
+            }}
+          >
             {progress ? 'Continue finding your colors' : fingerprint ? 'Start over' : 'Find your colors'}
           </button>
           {fingerprint && (
             <button onClick={() => go('results')}>See your colors</button>
+          )}
+          {!fingerprint && (
+            <button
+              onClick={() => {
+                setListenFirst(true);
+                go('setup');
+              }}
+            >
+              Listen now in default colors
+            </button>
           )}
           {due && (
             <button
@@ -79,7 +95,12 @@ export default function Landing() {
             </button>
           )}
         </div>
-        {!progress && !fingerprint && <p className="quiet" style={{ marginTop: '1rem' }}>Takes about {ESTIMATED_MINUTES} minutes. Headphones help.</p>}
+        {!progress && !fingerprint && (
+          <p className="quiet" style={{ marginTop: '1rem' }}>
+            Finding your colors takes about {ESTIMATED_MINUTES} minutes. Or listen now in a generic palette and find
+            yours later. Headphones help.
+          </p>
+        )}
       </div>
       <footer className="row quiet">
         <span>A playful experiment, not a medical or diagnostic test.</span>

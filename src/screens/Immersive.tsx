@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SpatialTracker, sideWord } from '../audio/spatial';
 import type * as Tone from 'tone';
-import { ANALYSIS, STIMULI, TIMBRE_LABELS, midiToName } from '../config/stimuli';
+import { ANALYSIS, ESTIMATED_MINUTES, STIMULI, TIMBRE_LABELS, midiToName } from '../config/stimuli';
 import { useApp } from '../store/app';
 import {
   decodeFile,
@@ -49,7 +49,7 @@ export default function Immersive() {
 }
 
 function Warning({ onContinue }: { onContinue(): void }) {
-  const { prefs, setPrefs, go } = useApp();
+  const { prefs, setPrefs, go, fingerprint } = useApp();
   // Start generating the first track and the timbre references while the warning is read.
   useEffect(() => {
     trackBuffer('rain').catch(() => undefined);
@@ -70,11 +70,11 @@ function Warning({ onContinue }: { onContinue(): void }) {
         <p className="quiet">
           {prefs.reducedMotion
             ? 'With reduced motion on, you get the soft glow style. Untick it to see fireworks, water drops or constellations.'
-            : 'You will start with fireworks: each note bursts into sparks in your color. Switch to water drops or constellations in the controls.'}
+            : `You will start with fireworks: each note bursts into sparks in ${fingerprint ? 'your color' : 'a default color'}. Switch to water drops or constellations in the controls.`}
         </p>
         <div className="row">
           <button className="primary" autoFocus onClick={onContinue}>Start the visualizer</button>
-          <button onClick={() => go('results')}>Back to my colors</button>
+          <button onClick={() => go(fingerprint ? 'results' : 'landing')}>{fingerprint ? 'Back to my colors' : 'Back'}</button>
         </div>
       </div>
     </div>
@@ -85,7 +85,7 @@ type Source = TrackId | 'file' | 'mic';
 type View = 'associator' | 'projector';
 
 function Visualizer() {
-  const { fingerprint, prefs, go, setPrefs } = useApp();
+  const { fingerprint, prefs, go, setPrefs, startCalibration } = useApp();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState('Preparing…');
@@ -256,7 +256,7 @@ function Visualizer() {
       }, 3000);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') go('results');
+      if (e.key === 'Escape') go(useApp.getState().fingerprint ? 'results' : 'landing');
       wake();
     };
     window.addEventListener('pointermove', wake);
@@ -333,8 +333,25 @@ function Visualizer() {
 
   return (
     <div className="immersive">
-      <h1 className="visually-hidden">Music in your colors</h1>
-      <canvas ref={canvasRef} aria-label="Music visualization in your colors" role="img" />
+      <h1 className="visually-hidden">{fingerprint ? 'Music in your colors' : 'Music in default colors'}</h1>
+      <canvas
+        ref={canvasRef}
+        aria-label={fingerprint ? 'Music visualization in your colors' : 'Music visualization in default colors'}
+        role="img"
+      />
+      {!fingerprint && (
+        <div className={`default-note${controlsVisible ? '' : ' hidden'}`}>
+          <span>These are generic default colors, not yours.</span>
+          <button
+            onClick={() => {
+              startCalibration();
+              go('calibration');
+            }}
+          >
+            Find your own colors ({ESTIMATED_MINUTES} min)
+          </button>
+        </div>
+      )}
       <div className={`status${controlsVisible || status ? '' : ' hidden'}`} aria-live="polite">
         {status || readout}
         {showFps && fps != null && <span> ({fps} fps)</span>}
@@ -442,7 +459,7 @@ function Visualizer() {
             <button aria-pressed={!usePersonal} onClick={() => setUsePersonal(false)}>Default colors</button>
           </div>
         )}
-        <button onClick={() => go('results')}>Exit</button>
+        <button onClick={() => go(fingerprint ? 'results' : 'landing')}>Exit</button>
       </div>
       <span id="style-note" className="visually-hidden">
         Fireworks burst on each note. Water drops send out ripples. Constellation places a star for each note at

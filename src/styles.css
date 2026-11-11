@@ -184,6 +184,9 @@ table.text-palette th, table.text-palette td { text-align: left; padding: 0.25re
 .immersive .controls input[type='range'] { width: 6rem; }
 .immersive .status { position: absolute; top: 1rem; left: 1rem; font-size: var(--t-sm); color: var(--n8); transition: opacity 500ms ease; }
 .immersive .status.hidden { opacity: 0; }
+.immersive .default-note { position: absolute; top: 1rem; right: 1rem; display: flex; gap: 0.75rem; align-items: center; font-size: var(--t-sm); color: var(--n8); transition: opacity 500ms ease; z-index: 2; }
+.immersive .default-note.hidden { opacity: 0; pointer-events: none; }
+@media (max-width: 640px) { .immersive .default-note { top: auto; bottom: 5.5rem; right: 0.75rem; left: 0.75rem; flex-wrap: wrap; } }
 .immersive .controls button.switch[aria-pressed='true'] { background: var(--n95); color: var(--n1); }
 .immersive .status .rm-note { display: block; margin-top: 0.25rem; color: var(--n95); }
 .toggle { display: inline-flex; border: 1px solid var(--n8); border-radius: var(--radius-control); overflow: hidden; }

@@ -1,3 +1,4 @@
+import { ESTIMATED_MINUTES } from '../config/stimuli';
 import { useState } from 'react';
 import { useApp } from '../store/app';
 import { getVolume, openSoundGate, playTestTone, setVolume, unlockAudio } from '../audio/engine';
@@ -13,7 +14,7 @@ function osAsksReduced(): boolean {
 
 /** Setup and safety. Nothing makes a sound until both confirmations are ticked. */
 export default function Setup() {
-  const { prefs, setPrefs, completeSetup, startCalibration, go, fingerprint, progress } = useApp();
+  const { prefs, setPrefs, completeSetup, startCalibration, go, fingerprint, progress, listenFirst } = useApp();
   const [headphones, setHeadphones] = useState(false);
   const [notice, setNotice] = useState(false);
   const [vol, setVol] = useState(getVolume());
@@ -130,12 +131,26 @@ export default function Setup() {
         <div className="panel stack">
           <p className="quiet">This is a playful experiment, not a medical or diagnostic test.</p>
           <div className="row">
-            <button className="primary" disabled={!confirmed || !heardTone} onClick={() => begin('calibration')}>
-              {progress?.retest ? 'Start the retest' : progress && progress.index > 0 ? 'Continue listening' : 'Start listening'}
+            <button
+              className={listenFirst && !fingerprint ? undefined : 'primary'}
+              disabled={!confirmed || !heardTone}
+              onClick={() => begin('calibration')}
+            >
+              {progress?.retest
+                ? 'Start the retest'
+                : progress && progress.index > 0
+                  ? 'Continue listening'
+                  : fingerprint || !listenFirst
+                    ? 'Start listening'
+                    : `Find my colors first (about ${ESTIMATED_MINUTES} min)`}
             </button>
-            {fingerprint && (
-              <button disabled={!confirmed || !heardTone} onClick={() => begin('immersive')}>
-                Hear music in your colors
+            {(fingerprint || listenFirst || !progress) && (
+              <button
+                className={listenFirst && !fingerprint ? 'primary' : undefined}
+                disabled={!confirmed || !heardTone}
+                onClick={() => begin('immersive')}
+              >
+                {fingerprint ? 'Hear music in your colors' : 'Hear music in default colors'}
               </button>
             )}
           </div>
