@@ -576,3 +576,19 @@
 .world-card em {color:#abb9a9;}
 .art-actions {display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
 .art-actions button {font-size:.78rem;padding:7px 10px;}
+.art-capture {border:0;padding:0;margin:12px 0 0;}
+.art-capture legend {font-size:.82rem;opacity:.8;margin-bottom:4px;}
+.art-capture input[type="text"], .art-capture input:not([type]) {min-width:0;flex:1;max-width:60%;}
+.art-gallery-panel {margin-top:12px;}
+.art-gallery-panel summary {cursor:pointer;font-size:.85rem;}
+.art-gallery {list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px;max-height:40vh;overflow:auto;}
+.art-gallery li {display:flex;gap:8px;align-items:flex-start;}
+.art-gallery img {border-radius:4px;object-fit:cover;flex:none;}
+.art-gallery li > div {display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;}
+.art-gallery input {font:inherit;font-size:.8rem;background:transparent;color:inherit;border:1px solid #ffffff2a;border-radius:4px;padding:2px 4px;}
+.art-gallery small {opacity:.75;font-size:.72rem;}
+.art-palette {display:flex;gap:2px;}
+.art-palette i {width:8px;height:8px;border-radius:1px;display:block;}
+.art-row {display:flex;gap:8px;align-items:center;font-size:.75rem;}
+.art-row a {color:inherit;}
+.art-row button {font-size:.72rem;padding:3px 8px;}

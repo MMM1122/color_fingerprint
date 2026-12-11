@@ -14,9 +14,9 @@ Enter the Musical World, finish sound setup, and open **Scene** during playback.
 
 **Music library → Collection** offers picks for the active world. The ink collection includes Shane Ivers's “All The Tea In China”. Each recording carries its credit in the player. [Recording credits](ATTRIBUTION.md)
 
-**Capture My World** in Scene downloads a local PNG of the artwork. Ink, Cosmos and Memory Garden hold the finished piece at the end of a track when repeat is off. Ink and Garden also offer **Clear artwork** and **Replay from blank**. New songs start a fresh composition unless you enable **Keep plants across songs** in Garden. The toolbar fades while listening and returns with pointer movement, touch or keyboard focus.
+**Capture My World** in Scene downloads a PNG of the artwork, with an optional title, an optional strip of world, track, date and personal palette, and an optional cinnabar seal in Echoes of Ink. **Save to My Gallery** keeps up to 24 pieces in this browser only (IndexedDB), where they can be renamed, downloaded or deleted. Ink, Cosmos and Memory Garden hold the finished piece at the end of a track when repeat is off. Ink and Garden also offer **Clear artwork** and **Replay from blank**. New songs start a fresh composition unless you enable **Keep plants across songs** in Garden. The toolbar fades while listening and returns with pointer movement, touch or keyboard focus.
 
-Structured MIDI supplies independent notes, durations, velocities and pan. Seeking reconstructs a bounded recent score in the active world. Recordings and the microphone supply estimated onsets and a dominant pitch. Seeking clears the recording's observation history. These artistic interpretations use the same personal color map as the forest.
+Structured MIDI supplies independent notes, durations, velocities and pan. Seeking reconstructs a bounded recent score in the active world. Recordings and the microphone supply estimated onsets and a dominant pitch. Seeking clears the recording's observation history. These artistic interpretations use the same personal color map as the forest. Validation, frame rates, screenshots and known limitations: [docs/MULTIVERSE.md](docs/MULTIVERSE.md).
 
 ## Why I made this
 

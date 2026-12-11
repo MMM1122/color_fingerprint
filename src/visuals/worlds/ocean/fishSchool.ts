@@ -23,9 +23,9 @@ export class FishSchool {
     this.mesh = new THREE.InstancedMesh(
       new THREE.ShapeGeometry(this.shape, 5),
       new THREE.MeshBasicMaterial({
-        color: 0x184056,
+        color: 0x2a6475,
         transparent: true,
-        opacity: 0.66,
+        opacity: 0.72,
         depthTest: false,
         depthWrite: false,
       }),
@@ -34,44 +34,110 @@ export class FishSchool {
     this.mesh.renderOrder = -8;
     this.mesh.frustumCulled = false;
   }
+  /** Uniform spatial hash: each fish looks only at its own and the eight surrounding cells. */
+  private readonly cell = 0.09;
+  private readonly cols = Math.ceil(1 / this.cell) + 1;
+  private readonly heads = new Int16Array(this.cols * this.cols);
+  private readonly next = new Int16Array(COUNT);
+  /** Individual temperament, so fish do not all react identically. */
+  private readonly temper = Float32Array.from({ length: COUNT }, (_, i) => 0.55 + 0.9 * ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1);
+  neighbors = 0;
   step(f: WorldFrame, t: number, energy: number, bass: number) {
-    const dt = f.dt * (f.reduced ? 0.08 : 1);
+    const dt = Math.min(0.05, f.dt) * (f.reduced ? 0.08 : 1);
     const n = Math.max(16, Math.floor(COUNT * f.budget)),
       aspect = f.aspect;
     this.mesh.count = n;
-    const targetY = 0.49 - clamp(((f.input.midi ?? 60) - 60) / 64, -0.3, 0.3) * energy;
+    this.heads.fill(-1);
+    const key = (x: number, y: number) =>
+      Math.min(this.cols - 1, Math.max(0, Math.floor(y / this.cell))) * this.cols +
+      Math.min(this.cols - 1, Math.max(0, Math.floor(x / this.cell)));
     for (let i = 0; i < n; i++) {
-      const p = this.states[i];
+      const k = key(this.states[i].x, this.states[i].y);
+      this.next[i] = this.heads[k];
+      this.heads[k] = i;
+    }
+    const targetY = 0.49 - clamp(((f.input.midi ?? 60) - 60) / 64, -0.3, 0.3) * energy;
+    const accent = f.reduced ? undefined : f.notes.find((m) => m.velocity > 0.55);
+    const density = clamp(f.notes.length / 3 + energy);
+    let checked = 0;
+    for (let i = 0; i < n; i++) {
+      const p = this.states[i],
+        temper = this.temper[i];
       let ax = 0,
-        ay = 0;
-      // Four staggered schoolmates per fish keep the neighborhood work linear.
-      for (const k of [1, 3, 7, 11]) {
-        const q = this.states[(i + k) % n],
-          dx = q.x - p.x,
-          dy = q.y - p.y,
-          d2 = dx * dx + dy * dy;
-        if (d2 > 0.2) continue;
-        const push = d2 < 0.004 ? -0.002 / Math.max(0.0003, d2) : 0.13;
-        ax += dx * push + (q.vx - p.vx) * 0.15;
-        ay += dy * push + (q.vy - p.vy) * 0.15;
+        ay = 0,
+        cx = 0,
+        cy = 0,
+        vx = 0,
+        vy = 0,
+        count = 0;
+      const gx = Math.floor(p.x / this.cell),
+        gy = Math.floor(p.y / this.cell);
+      for (let oy = -1; oy <= 1 && count < 7; oy++)
+        for (let ox = -1; ox <= 1 && count < 7; ox++) {
+          const X = gx + ox,
+            Y = gy + oy;
+          if (X < 0 || Y < 0 || X >= this.cols || Y >= this.cols) continue;
+          for (let j = this.heads[Y * this.cols + X]; j !== -1 && count < 7; j = this.next[j]) {
+            if (j === i) continue;
+            const q = this.states[j],
+              dx = q.x - p.x,
+              dy = q.y - p.y,
+              d2 = dx * dx + dy * dy;
+            checked++;
+            if (d2 > this.cell * this.cell) continue;
+            count++;
+            cx += q.x;
+            cy += q.y;
+            vx += q.vx;
+            vy += q.vy;
+            // Separation grows sharply inside a body length.
+            if (d2 < 0.0009) {
+              const push = 0.0009 / Math.max(0.00005, d2) - 1;
+              ax -= dx * push * 3;
+              ay -= dy * push * 3;
+            }
+          }
+        }
+      if (count) {
+        const schooling = 0.6 + 0.9 * density;
+        ax += (cx / count - p.x) * 0.35 * schooling + (vx / count - p.vx) * 0.6 * schooling;
+        ay += (cy / count - p.y) * 0.35 * schooling + (vy / count - p.vy) * 0.6 * schooling;
       }
-      const accent = f.notes[0];
-      if (accent && Math.abs(p.x - (0.5 + 0.4 * (accent.pan ?? 0))) < 0.17) ay -= accent.velocity * 0.12;
-      const tx =
-        0.5 + 0.37 * Math.sin(t * 0.092 + (i % 3) * 0.32) + (f.input.space?.pan ?? 0) * energy * 0.09;
-      ax += (tx - p.x) * 0.38 + bass * 0.016;
-      ay += (targetY + 0.08 * Math.sin(i + t * 0.12) - p.y) * 0.35;
-      p.vx = clamp(p.vx + ax * dt, -0.08, 0.08);
-      p.vy = clamp(p.vy + ay * dt, -0.047, 0.047);
+      // A strong accent nearby makes that part of the school veer away.
+      if (accent) {
+        const ex = 0.5 + 0.4 * (accent.pan ?? Math.sin(accent.time * 7)),
+          dx = p.x - ex;
+        if (Math.abs(dx) < 0.18) {
+          ax += Math.sign(dx || 1) * accent.velocity * 0.5 * temper;
+          ay -= accent.velocity * 0.18 * temper;
+        }
+      }
+      // Slow wandering home, with only part of the school following stereo sound.
+      const pan = (f.input.space?.pan ?? 0) * energy * (temper > 1 ? 0.16 : 0.04);
+      const tx = 0.5 + 0.37 * Math.sin(t * 0.092 + (i % 3) * 0.32) + pan;
+      ax += (tx - p.x) * 0.12 + bass * 0.016;
+      ay += (targetY + 0.08 * Math.sin(i + t * 0.12) - p.y) * 0.2 * temper;
+      // Boundary avoidance steers before the edge rather than clamping against it.
+      if (p.x < 0.08) ax += (0.08 - p.x) * 4;
+      if (p.x > 0.92) ax -= (p.x - 0.92) * 4;
+      if (p.y < 0.12) ay += (0.12 - p.y) * 4;
+      if (p.y > 0.82) ay -= (p.y - 0.82) * 4;
+      const limit = 0.05 + 0.04 * density;
+      p.vx = clamp(p.vx + ax * dt, -limit, limit);
+      p.vy = clamp(p.vy + ay * dt, -limit * 0.55, limit * 0.55);
       p.x = clamp(p.x + p.vx * dt * (1 + energy * 0.5), 0.015, 0.985);
       p.y = clamp(p.y + p.vy * dt, 0.08, 0.86);
-      const s = (0.025 + 0.017 * p.depth) * Math.min(1, aspect);
+      const s = (0.03 + 0.02 * p.depth) * Math.min(1, aspect);
       this.pose.position.set((p.x * 2 - 1) * aspect, 1 - 2 * p.y, 0);
-      this.pose.rotation.z = Math.atan2(-p.vy, p.vx * aspect);
-      this.pose.scale.set(s * (1 + 0.08 * Math.sin(t * 4 + i)), s * 0.72, 1);
+      // Smooth heading; tail beat speeds up with swimming speed.
+      const heading = Math.atan2(-p.vy, p.vx * aspect);
+      const speed = Math.hypot(p.vx, p.vy);
+      this.pose.rotation.z = heading;
+      this.pose.scale.set(s * (1 + 0.08 * Math.sin(t * (3 + speed * 60) + i)), s * 0.72 * (p.vx < 0 ? -1 : 1), 1);
       this.pose.updateMatrix();
       this.mesh.setMatrixAt(i, this.pose.matrix);
     }
+    this.neighbors = checked / n;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
   dispose() {

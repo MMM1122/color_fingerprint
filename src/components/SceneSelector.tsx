@@ -1,4 +1,5 @@
 import { VISUAL_STYLES } from '../visuals/particles';
+import ArtGallery from './ArtGallery';
 import { artistic, worlds } from '../visuals/worlds/registry';
 import type { Environment, Effect, WorldSettings } from '../visuals/worlds/types';
 type Props = {
@@ -12,7 +13,10 @@ type Props = {
   update(v: Partial<WorldSettings>): void;
   clear(): void;
   replay(): void;
-  capture(): void;
+  capture(keep: boolean): void;
+  art: { title: string; details: boolean; seal: boolean };
+  setArt(v: Partial<{ title: string; details: boolean; seal: boolean }>): void;
+  galleryVersion: number;
   canReplay: boolean;
 };
 export default function SceneSelector(p: Props) {
@@ -99,8 +103,33 @@ export default function SceneSelector(p: Props) {
         </>
       )}
       {artistic(p.view) && p.webgl && (
+        <fieldset className="art-capture">
+          <legend>Capture My World</legend>
+          <label className="setting-line">
+            Title
+            <input
+              value={p.art.title}
+              maxLength={80}
+              placeholder="Optional"
+              onChange={(e) => p.setArt({ title: e.target.value })}
+            />
+          </label>
+          <label className="setting-line">
+            Show world, track, date and palette
+            <input type="checkbox" checked={p.art.details} onChange={(e) => p.setArt({ details: e.target.checked })} />
+          </label>
+          {p.view === 'ink' && (
+            <label className="setting-line">
+              Red seal mark
+              <input type="checkbox" checked={p.art.seal} onChange={(e) => p.setArt({ seal: e.target.checked })} />
+            </label>
+          )}
+        </fieldset>
+      )}
+      {artistic(p.view) && p.webgl && (
         <div className="art-actions">
-          <button onClick={p.capture}>Capture My World</button>
+          <button onClick={() => p.capture(false)}>Download PNG</button>
+          <button onClick={() => p.capture(true)}>Save to My Gallery</button>
           {(p.view === 'ink' || p.view === 'garden') && (
             <>
               <button onClick={p.clear}>Clear artwork</button>
@@ -111,6 +140,10 @@ export default function SceneSelector(p: Props) {
           )}
         </div>
       )}
+      <details className="art-gallery-panel">
+        <summary>My World Gallery</summary>
+        <ArtGallery version={p.galleryVersion} />
+      </details>
       {p.reduced && <p className="quiet">Reduced motion is on. Change it in Settings.</p>}
       {p.view === 'projector' && <p className="quiet">Your camera stays on this device.</p>}
     </>

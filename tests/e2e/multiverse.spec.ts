@@ -189,12 +189,31 @@ for (const size of ['desktop', 'mobile']) {
         await expect(page.getByText('Your finished artwork is ready.')).toBeAttached({ timeout: 12000 });
         await panel(page, 'Scene');
         const downloaded = page.waitForEvent('download');
-        await page.getByRole('button', { name: 'Capture My World' }).click();
+        await page.getByRole('button', { name: 'Download PNG' }).click();
         const file = await downloaded;
         expect(file.suggestedFilename()).toBe('color-fingerprint-' + id + '.png');
         const bytes = await readFile((await file.path())!);
         expect(bytes.subarray(1, 4).toString()).toBe('PNG');
         if (capture && size === 'desktop') await file.saveAs(directory + '/final-' + id + '.png');
+        if (id === 'ink') {
+          // Title, details and seal are optional; the gallery keeps the piece on this device only.
+          await page.getByRole('textbox', { name: 'Title' }).fill('River at dusk');
+          await page.getByRole('checkbox', { name: /Show world, track/ }).check();
+          await expect(page.getByRole('checkbox', { name: 'Red seal mark' })).toBeChecked();
+          const titled = page.waitForEvent('download');
+          await page.getByRole('button', { name: 'Download PNG' }).click();
+          expect((await titled).suggestedFilename()).toBe('River-at-dusk.png');
+          if (capture && size === 'desktop') await (await titled).saveAs(directory + '/final-ink-titled.png');
+          await page.getByRole('button', { name: 'Save to My Gallery' }).click();
+          await expect(page.locator('.world .status')).toContainText('Saved to My World Gallery', { timeout: 20000 });
+          await page.getByText('My World Gallery', { exact: true }).click();
+          await expect(page.locator('.art-gallery li')).toHaveCount(1);
+          await expect(page.getByRole('textbox', { name: 'Artwork name' })).toHaveValue('River at dusk');
+          await page.locator('.art-gallery').getByRole('button', { name: 'Delete' }).click();
+          await expect(page.locator('.art-gallery li')).toHaveCount(0);
+          await page.getByRole('checkbox', { name: /Show world, track/ }).uncheck();
+          await page.getByRole('textbox', { name: 'Title' }).fill('');
+        }
         await page.getByRole('button', { name: 'Clear artwork' }).click();
         await expect(canvas).toHaveAttribute('data-marks', '0');
         await page.getByRole('button', { name: 'Replay from blank' }).click();

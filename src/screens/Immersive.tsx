@@ -43,6 +43,8 @@ import {
 import { artistic, worlds, worldName } from '../visuals/worlds/registry';
 import { HeardNotes, mappedNote, scoreHistory } from '../visuals/worlds/shared/events';
 import { AssociatorScene } from '../visuals/scene';
+import { composeArtwork, paletteSwatches } from '../visuals/artwork';
+import { saveArtwork } from '../storage/artGallery';
 import MusicPlayer from '../components/MusicPlayer';
 import MusicLibrary from '../components/MusicLibrary';
 import SceneSelector from '../components/SceneSelector';
@@ -144,6 +146,14 @@ function Visualizer() {
   }));
   const clearedAt = useRef<Partial<Record<Environment, number>>>({});
   const [webgl, setWebgl] = useState(true);
+  const [art, setArtState] = useState(() => ({ title: '', details: false, seal: true, ...load<{ details: boolean; seal: boolean }>('artwork') }));
+  const setArt = (v: Partial<typeof art>) =>
+    setArtState((prev) => {
+      const next = { ...prev, ...v };
+      save('artwork', { details: next.details, seal: next.seal });
+      return next;
+    });
+  const [galleryVersion, setGalleryVersion] = useState(0);
   const [fps, setFps] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -193,13 +203,41 @@ function Visualizer() {
       return value;
     });
   }
-  async function capture() {
+  async function capture(keep: boolean) {
+    setStatus(keep ? 'Saving to My World Gallery…' : 'Preparing your artwork…');
     try {
-      const blob = await scene.current!.capture(view);
+      const raw = await scene.current!.capture(view);
+      const entry = artistic(view) ? worlds[view] : null;
+      const palette = paletteSwatches(fingerprint && personal ? makePersonalMap(fingerprint.anchors) : makeDefaultMap());
+      const title = art.title.trim();
+      const blob = await composeArtwork(
+        raw,
+        {
+          title,
+          world: entry ? entry.name + ' · ' + entry.chinese : '',
+          track: track?.title ?? (fileName || undefined),
+          artist: track?.artist,
+          date: new Date(),
+          palette,
+        },
+        { details: art.details, seal: view === 'ink' && art.seal, light: view === 'ink' && !settings.night },
+      );
+      if (keep) {
+        await saveArtwork({
+          name: title || (entry?.name ?? 'Artwork') + ' ' + new Date().toLocaleDateString(),
+          world: entry?.name ?? view,
+          track: track?.title ?? (fileName || undefined),
+          palette,
+          image: blob,
+        });
+        setGalleryVersion((v) => v + 1);
+        setStatus('Saved to My World Gallery on this device.');
+        return;
+      }
       const url = URL.createObjectURL(blob),
         a = document.createElement('a');
       a.href = url;
-      a.download = 'color-fingerprint-' + view + '.png';
+      a.download = (title ? title.replace(/[^\w\u4e00-\u9fff-]+/g, '-') : 'color-fingerprint-' + view) + '.png';
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 2000);
       setStatus('Artwork saved as PNG.');
@@ -710,7 +748,10 @@ function Visualizer() {
               }}
               settings={settings}
               update={updateSettings}
-              capture={() => void capture()}
+              capture={(keep) => void capture(keep)}
+              art={art}
+              setArt={setArt}
+              galleryVersion={galleryVersion}
               canReplay={source !== 'mic' && duration > 0}
               clear={() => {
                 clearedAt.current[view] = playbackPosition();

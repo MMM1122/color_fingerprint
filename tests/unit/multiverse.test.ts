@@ -134,6 +134,26 @@ describe('shared world input and bounded artwork', () => {
     expect(school.mesh.count).toBe(64);
     school.dispose();
   });
+  it('schools with a bounded spatial-grid neighborhood and stays spread out', () => {
+    const school = new FishSchool();
+    const accent = { id: 'a', time: 3, midi: 72, velocity: 0.9, duration: 0.3, pan: 0.6, timbre: 'piano' as const, instrument: 'piano', color: [0.7, 0.1, 30] as [number, number, number] };
+    for (let i = 0; i < 3600; i++)
+      school.step(frame({ dt: 1 / 60, notes: i % 240 === 0 ? [accent] : [] }), i / 60, 0.6, 0.2);
+    // Each fish inspects a small, capped set of neighbours, never the whole school.
+    expect(school.neighbors).toBeLessThan(24);
+    let close = 0;
+    for (let i = 0; i < 64; i++)
+      for (let j = i + 1; j < 64; j++) {
+        const a = school.states[i],
+          b = school.states[j];
+        if (Math.hypot(a.x - b.x, a.y - b.y) < 0.004) close++;
+      }
+    // Separation keeps the school from collapsing onto one point.
+    expect(close).toBeLessThan(40);
+    const headings = school.states.map((s) => Math.sign(s.vx));
+    expect(Math.abs(headings.reduce((a, b) => a + b, 0))).toBeGreaterThan(20);
+    school.dispose();
+  });
   it('meters the full artwork and carries red and luminance through shared exposure', () => {
     const pixels = new Uint8ClampedArray([255, 0, 0, 255, 255, 255, 255, 255]);
     const light = measureLight(pixels);
@@ -153,5 +173,23 @@ describe('shared world input and bounded artwork', () => {
     lim.step(0.4, 1, 0);
     lim.setOptions(defaultLimiterOptions(true));
     expect(lim.current).toBe(0.4);
+  });
+});
+
+describe('artwork capture and local gallery', () => {
+  it('keeps only the newest pieces within the gallery limit', async () => {
+    const { overflow, GALLERY_LIMIT } = await import('../../src/storage/artGallery');
+    const items = Array.from({ length: GALLERY_LIMIT + 3 }, (_, i) => ({ id: 'a' + i, created: i }));
+    expect(overflow(items)).toEqual(['a2', 'a1', 'a0']);
+    expect(overflow(items.slice(0, 5))).toEqual([]);
+  });
+  it('summarises the personal palette without changing its colors', async () => {
+    const { paletteSwatches } = await import('../../src/visuals/artwork');
+    const { makeDefaultMap } = await import('../../src/mapping/personalMap');
+    const { oklchToHex } = await import('../../src/science/color');
+    const map = makeDefaultMap();
+    const swatches = paletteSwatches(map);
+    expect(swatches).toHaveLength(12);
+    expect(swatches[1]).toBe(oklchToHex(map.colorFor('piano', 65)));
   });
 });
