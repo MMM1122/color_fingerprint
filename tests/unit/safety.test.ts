@@ -45,24 +45,31 @@ describe('safety test from spec section 8', () => {
       const start = Math.round((k / 10) * SR);
       for (let i = 0; i < 400; i++) audio[start + i] = 0.95 * (i % 2 ? 1 : -1) * Math.exp(-i / 80);
     }
-    for (const [reducedMotion, style] of [[false, 'fireworks'], [false, 'ripples'], [false, 'constellation'], [false, 'glow'], [true, 'glow']] as const) {
-      const fx = new FeatureExtractor(SR);
-      const field = new ParticleField({ reducedMotion, intensity: 1, aspect: 16 / 9, style }, mulberry32(3));
-      const shown: number[] = [];
-      const hop = SR / FPS;
-      for (let f = 0; f * hop + 2048 < audio.length; f++) {
-        const start = Math.round(f * hop);
-        const feat = fx.analyze(audio.subarray(start, start + 2048), (f / FPS) * 1000);
-        // Worst case for brightness: a very light, saturated red color on every frame with sound.
+    const cases = [[false, 'forest-bloom'], [true, 'forest-bloom'], [false, 'fireworks'], [false, 'ripples'],
+      [false, 'constellation'], [false, 'glow'], [true, 'glow']] as const;
+    const runs = cases.map(([reducedMotion, style]) => ({
+      field: new ParticleField({ reducedMotion, intensity: 1, aspect: 16 / 9, style }, mulberry32(3)),
+      shown: [] as number[],
+    }));
+    // The input audio is identical for every renderer. Extract each frame once.
+    const fx = new FeatureExtractor(SR);
+    const hop = SR / FPS;
+    for (let f = 0; f * hop + 2048 < audio.length; f++) {
+      const start = Math.round(f * hop);
+      const feat = fx.analyze(audio.subarray(start, start + 2048), (f / FPS) * 1000);
+      for (const {field, shown} of runs) {
+        if (field.style === 'forest-bloom' && feat.onset) {
+          field.woodlandMark('light', .3, .2, [.68,.24,28], .055, 2.6);
+          field.woodlandMark('garden', .1, -.6, [.68,.24,28], .036, 18);
+        }
         field.update(
           { color: [0.68, 0.24, 28], midi: 70, rms: feat.rms, onset: feat.onset, flatness: feat.flatness, silent: feat.silent },
-          1 / FPS,
-          f / FPS,
+          1 / FPS, f / FPS,
         );
         shown.push(field.shownLuminance);
       }
-      expect(maxFlashesPerSecond(shown, FPS), `${style}, reduced motion ${reducedMotion}`).toBeLessThanOrEqual(3);
     }
+    for (const {field, shown} of runs) expect(maxFlashesPerSecond(shown, FPS), field.style).toBeLessThanOrEqual(3);
   });
 });
 

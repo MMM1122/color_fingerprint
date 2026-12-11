@@ -52,7 +52,7 @@ export function renderTone(timbre: Timbre, midi: number, sampleRate: number, opt
   } else if (timbre === 'piano') {
     // Stiff-string partials (slight inharmonicity), brighter at onset, upper partials decay faster.
     const B = 0.00035;
-    const decayBase = 0.9 + (midi - 48) * 0.06; // higher notes decay faster
+    const decayBase = Math.max(0.35, 0.9 + (midi - 48) * 0.06); // higher notes decay faster
     for (let k = 1; k <= 16; k++) {
       const fk = k * f0 * Math.sqrt(1 + B * k * k);
       if (fk > nyq * 0.9) break;

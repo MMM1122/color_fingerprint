@@ -9,7 +9,8 @@ import type { Stimulus } from '../types';
 import { applyFades } from './synth';
 import { normalizeLoudness } from './loudness';
 import { renderStimulus } from './pipeline';
-import { TRACKS, isFileTrack, type TrackId } from './tracks';
+import type { Recording, GeneratedTrackId } from './tracks';
+import { BufferClock } from './transport';
 import { measureLoudness } from './loudness';
 
 export const DEFAULT_VOLUME = 0.25;
@@ -23,7 +24,7 @@ let analyserR: AnalyserNode | null = null;
 let volume = DEFAULT_VOLUME;
 const stimulusBuffers = new Map<string, Tone.ToneAudioBuffer>();
 const stimulusArrays = new Map<string, Float32Array>();
-const trackCache = new Map<TrackId, Tone.ToneAudioBuffer>();
+
 
 /** Perceptual-ish volume curve: slider 0-1 → gain. */
 const toGain = (v: number) => Math.min(1, Math.max(0, v)) ** 2;
@@ -222,53 +223,52 @@ export async function playStimulus(s: Stimulus): Promise<void> {
 /* Immersive sources                                                   */
 /* ------------------------------------------------------------------ */
 
-let current: Tone.Player | null = null;
+let recorded: {el: HTMLAudioElement; node: MediaElementAudioSourceNode; gain: GainNode} | null = null;
+let bufferSource: AudioBufferSourceNode | null = null;
+let envelope: GainNode | null = null;
+let buffer: AudioBuffer | null = null;
+let clock: BufferClock | null = null;
+let repeating = false;
+let onFinished: (() => void) | undefined;
 
-/**
- * A recorded track from public/tracks/: fetched, decoded, and brought to the same loudness as
- * everything else (one gain for all channels, so the stereo image is kept; peaks stay below 0.89).
- */
-async function loadFileTrack(id: TrackId): Promise<Tone.ToneAudioBuffer> {
-  const info = TRACKS.find((t) => t.id === id)!;
-  const res = await fetch(new URL(info.file!, document.baseURI));
-  if (!res.ok) throw new Error(`Couldn't load the track (${res.status}).`);
-  const decoded = await audioContext().decodeAudioData(await res.arrayBuffer());
-  const channels = Array.from({ length: decoded.numberOfChannels }, (_, c) => decoded.getChannelData(c));
-  const mono = new Float32Array(decoded.length);
-  let peak = 0;
-  for (const ch of channels) {
-    for (let i = 0; i < ch.length; i++) {
-      mono[i] += ch[i] / channels.length;
-      peak = Math.max(peak, Math.abs(ch[i]));
-    }
-  }
-  let gain = 10 ** ((TARGET_LOUDNESS_LUFS - measureLoudness(mono, decoded.sampleRate)) / 20);
-  if (peak * gain > 0.89) gain = 0.89 / peak;
-  for (const ch of channels) for (let i = 0; i < ch.length; i++) ch[i] *= gain;
-  return new Tone.ToneAudioBuffer(decoded);
+function connectMusic(node: AudioNode) {
+  const graph = ensureGraph();
+  Tone.connect(node, graph.master);
+  node.connect(graph.analyser);
+  node.connect(graph.stereoIn);
 }
 
-export function trackBuffer(id: TrackId): Promise<Tone.ToneAudioBuffer> {
-  const cached = trackCache.get(id);
-  if (cached) return Promise.resolve(cached);
-  if (isFileTrack(id)) {
-    return loadFileTrack(id).then((buf) => {
-      trackCache.set(id, buf);
-      return buf;
-    });
-  }
+/** Stream only the selected recording. Gain was measured on the shipped stereo file. */
+export async function playRecording(track: Recording, loop: boolean, ended: () => void) {
+  assertGate();
+  stopSource();
+  const el = new Audio();
+  el.preload = 'auto';
+  el.loop = loop;
+  el.src = new URL(track.file, document.baseURI).href;
+  const node = audioContext().createMediaElementSource(el);
+  const gain = audioContext().createGain();
+  gain.gain.value = track.gain;
+  node.connect(gain);
+  connectMusic(gain);
+  recorded = {el, node, gain};
+  el.onended = ended;
+  await el.play();
+}
+
+export function trackBuffer(id: GeneratedTrackId, signal: AbortSignal): Promise<Tone.ToneAudioBuffer> {
   return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
     const worker = new Worker(new URL('./trackWorker.ts', import.meta.url), { type: 'module' });
+    const close = () => { signal.removeEventListener('abort', abort); worker.terminate(); };
+    const abort = () => { close(); reject(new DOMException('Track selection changed', 'AbortError')); };
+    signal.addEventListener('abort', abort, { once: true });
     worker.onmessage = (e: MessageEvent<{ left: Float32Array; right: Float32Array }>) => {
-      const buf = Tone.ToneAudioBuffer.fromArray([e.data.left, e.data.right]);
-      trackCache.set(id, buf);
-      worker.terminate();
-      resolve(buf);
+      close();
+      try { resolve(Tone.ToneAudioBuffer.fromArray([e.data.left, e.data.right])); }
+      catch (err) { reject(err); }
     };
-    worker.onerror = (err) => {
-      worker.terminate();
-      reject(err);
-    };
+    worker.onerror = err => { close(); reject(err); };
     worker.postMessage({ id, sampleRate: sampleRate() });
   });
 }
@@ -276,43 +276,100 @@ export function trackBuffer(id: TrackId): Promise<Tone.ToneAudioBuffer> {
 /** Decode a user's file locally. It never leaves the device. */
 export async function decodeFile(file: File): Promise<Tone.ToneAudioBuffer> {
   const decoded = await audioContext().decodeAudioData(await file.arrayBuffer());
+  const mid = new Float32Array(decoded.length);
+  const channels = Array.from({length: decoded.numberOfChannels}, (_, n) => decoded.getChannelData(n));
+  let peak = 0;
+  for (const ch of channels) for (let i = 0; i < ch.length; i++) {
+    mid[i] += ch[i] / channels.length; peak = Math.max(peak, Math.abs(ch[i]));
+  }
+  const gain = Math.min(peak ? .89 / peak : 1, 10 ** ((TARGET_LOUDNESS_LUFS - measureLoudness(mid, decoded.sampleRate)) / 20));
+  for (const ch of channels) for (let i = 0; i < ch.length; i++) ch[i] *= gain;
   return new Tone.ToneAudioBuffer(decoded);
 }
 
-export function playSource(buffer: Tone.ToneAudioBuffer, loop = true): void {
-  assertGate();
-  const { master, analyser, stereoIn } = ensureGraph();
-  stopSource();
-  current = new Tone.Player(buffer);
-  current.loop = loop;
-  current.fadeIn = 0.3;
-  current.fadeOut = 0.3;
-  current.connect(master);
-  current.connect(analyser); // analysis is pre-volume, so volume never changes the visuals
-  current.connect(stereoIn);
-  current.start();
+function releaseBufferNode() {
+  if (!bufferSource) return;
+  const src = bufferSource;
+  const gain = envelope!;
+  bufferSource = null; envelope = null;
+  const now = audioContext().currentTime;
+  gain.gain.cancelScheduledValues(now);
+  gain.gain.setValueAtTime(gain.gain.value, now);
+  gain.gain.linearRampToValueAtTime(0, now + .025);
+  src.onended = () => { src.disconnect(); gain.disconnect(); };
+  src.stop(now + .03);
 }
 
+function startBufferAt(offset: number) {
+  releaseBufferNode();
+  if (!buffer || !clock) return;
+  const ctx = audioContext();
+  const src = ctx.createBufferSource();
+  src.buffer = buffer; src.loop = repeating;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0,ctx.currentTime);
+  gain.gain.linearRampToValueAtTime(1,ctx.currentTime+.06);
+  envelope=gain;src.connect(gain);connectMusic(gain);
+  src.onended = () => {
+    if (src !== bufferSource) return;
+    clock?.hold(buffer?.duration ?? 0);
+    src.disconnect(); gain.disconnect(); bufferSource = null; envelope = null;
+    onFinished?.();
+  };
+  const now = ctx.currentTime;
+  src.start(now, offset);
+  clock.start(now, offset);
+  bufferSource = src;
+}
+
+export function playSource(decoded: Tone.ToneAudioBuffer, loop = true, ended?: () => void): void {
+  assertGate(); stopSource();
+  buffer = decoded.get()!;
+  clock = new BufferClock(buffer.duration);
+  repeating = loop; onFinished = ended;
+  startBufferAt(0);
+}
+
+export function playbackPosition() {
+  return recorded?.el.currentTime ?? clock?.position(audioContext().currentTime, repeating) ?? 0;
+}
+export function playbackDuration() {
+  const d = recorded?.el.duration ?? clock?.duration ?? 0;
+  return Number.isFinite(d) ? d : 0;
+}
+export function setRepeat(loop: boolean) {
+  if (bufferSource && clock) clock.start(audioContext().currentTime, playbackPosition());
+  repeating = loop;
+  if (bufferSource) bufferSource.loop = loop;
+  if (recorded) recorded.el.loop = loop;
+}
+export function seekSource(seconds: number) {
+  const offset = Math.max(0, Math.min(playbackDuration(), seconds));
+  if (recorded) recorded.el.currentTime = offset;
+  else if (bufferSource) startBufferAt(offset);
+  else clock?.hold(offset);
+}
 export function pauseSource(): void {
-  if (current && current.state === 'started') current.stop();
+  recorded?.el.pause();
+  if (bufferSource) { clock?.hold(playbackPosition()); releaseBufferNode(); }
 }
-
-export function resumeSource(): void {
+export async function resumeSource(): Promise<void> {
   assertGate();
-  if (current && current.state !== 'started') current.start();
+  if (recorded) await recorded.el.play();
+  else if (clock && !bufferSource) startBufferAt(playbackPosition() >= clock.duration ? 0 : playbackPosition());
 }
-
 export function stopSource(): void {
-  if (current) {
-    current.stop();
-    current.dispose();
-    current = null;
+  releaseBufferNode();
+  buffer = null; clock = null; onFinished = undefined;
+  if (recorded) {
+    const {el,node,gain} = recorded;
+    el.onended = null; el.pause(); node.disconnect(); gain.disconnect();
+    el.removeAttribute('src'); el.load(); recorded = null;
   }
   stopMic();
 }
-
 export function isPlaying(): boolean {
-  return current?.state === 'started' || micStream != null;
+  return Boolean(bufferSource || recorded && !recorded.el.paused || micStream);
 }
 
 /* ------------------------------------------------------------------ */

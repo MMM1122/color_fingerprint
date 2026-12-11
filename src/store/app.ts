@@ -68,10 +68,12 @@ const osReducedMotion = () => {
   }
 };
 
+const savedPrefs = load<Prefs>('prefs');
+
 export const useApp = create<State>((set, get) => ({
   screen: 'landing',
   setupDone: false,
-  prefs: load<Prefs>('prefs') ?? { reducedMotion: osReducedMotion() },
+  prefs: { ...savedPrefs, reducedMotion: osReducedMotion() || savedPrefs?.reducedMotion === true },
   progress: load<CalibrationProgress>('progress'),
   fingerprint: rebuild(loadFingerprint()),
   listenFirst: false,

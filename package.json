@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
+    "@tonejs/midi": "2.0.28",
     "culori": "^4.0.2",
     "meyda": "^5.6.3",
     "pitchy": "^4.1.0",

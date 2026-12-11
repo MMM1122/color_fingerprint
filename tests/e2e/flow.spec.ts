@@ -5,7 +5,7 @@ const TOTAL = 60;
 const LIGHT: Record<string, number> = { C3: 30, A3: 42, F4: 55, D5: 68, B5: 82 };
 
 async function setup(page: Page, fromLanding = true) {
-  if (fromLanding) await page.getByRole('button', { name: /Find your colors|Continue finding your colors/ }).click();
+  if (fromLanding) await page.getByRole('button', { name: /Discover My Colors|Continue finding your colors/ }).click();
   const tone = page.getByRole('button', { name: 'Play test tone' });
   await expect(tone).toBeDisabled(); // no sound before confirmations
   await expect(page.getByRole('button', { name: /Start listening|Continue listening|Start the retest/ })).toBeDisabled();
@@ -37,7 +37,7 @@ test('full flow: setup, 60 trials with resume after reload, results, immersive',
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'What does music look like to you?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What color is your music?' })).toBeVisible();
   await setup(page);
 
   for (let i = 0; i < 5; i++) await answer(page);
@@ -85,6 +85,7 @@ test('full flow: setup, 60 trials with resume after reload, results, immersive',
   await expect(page.locator('.immersive .controls')).toHaveClass(/hidden/); // controls fade after 3 s
   await page.mouse.move(200, 200);
   await expect(page.locator('.immersive .controls')).not.toHaveClass(/hidden/);
+  await page.getByRole('button', {name:'Settings',exact:true}).click();
   await page.getByRole('button', { name: 'Default colors' }).click();
   await page.getByRole('button', { name: 'Exit' }).click();
   await expect(page.getByRole('heading', { name: 'Your palette' })).toBeVisible();
@@ -165,28 +166,31 @@ test('phase 2: mic and camera only when picked, stopped when left; share card', 
   expect((await media(page)).calls).toEqual([]);
 
   await page.mouse.move(300, 300);
-  await page.getByRole('combobox', { name: 'Music' }).selectOption('mic');
+  await page.getByRole('button',{name:'Music library'}).click();
+  await page.getByRole('button',{name:'Microphone',exact:true}).click();
   await expect.poll(async () => (await media(page)).calls).toEqual(['mic']);
   await expect.poll(async () => (await media(page)).live).toBe(1);
   await page.mouse.move(310, 300);
-  await page.getByRole('combobox', { name: 'Music' }).selectOption('rain');
+  await page.getByRole('button',{name:/^Rain on the keys/}).click();
+  await page.getByRole('button',{name:'Close panel'}).click();
+  await page.getByRole('button',{name:'Scene',exact:true}).click();
   await expect.poll(async () => (await media(page)).live).toBe(0); // mic fully stopped
 
   await page.mouse.move(320, 300);
-  await page.getByRole('combobox', { name: 'View' }).selectOption('projector');
+  await page.getByRole('combobox', { name: 'Environment' }).selectOption('projector');
   await expect.poll(async () => (await media(page)).calls).toEqual(['mic', 'camera']);
   await expect.poll(async () => (await media(page)).live).toBe(1);
   await page.mouse.move(330, 300);
-  await page.getByRole('combobox', { name: 'View' }).selectOption('associator');
+  await page.getByRole('combobox', { name: 'Environment' }).selectOption('associator');
   await expect.poll(async () => (await media(page)).live).toBe(0); // camera fully stopped
 
   // Switching off while the camera is still starting must not leave it running.
-  await page.getByRole('combobox', { name: 'View' }).selectOption('projector');
-  await page.getByRole('combobox', { name: 'View' }).selectOption('associator');
+  await page.getByRole('combobox', { name: 'Environment' }).selectOption('projector');
+  await page.getByRole('combobox', { name: 'Environment' }).selectOption('associator');
   await page.waitForTimeout(1500);
   expect((await media(page)).live).toBe(0);
 
-  await page.getByRole('combobox', { name: 'View' }).selectOption('projector');
+  await page.getByRole('combobox', { name: 'Environment' }).selectOption('projector');
   await expect.poll(async () => (await media(page)).live).toBe(1);
   await page.mouse.move(340, 300);
   await page.getByRole('button', { name: 'Exit' }).click();
@@ -223,15 +227,23 @@ test.describe('reduced motion from the device', () => {
     await page.getByRole('button', { name: 'Play test tone' }).click();
     await page.getByRole('button', { name: 'Play test tone again' }).waitFor();
     await page.getByRole('button', { name: 'Hear music in your colors' }).click();
-    await expect(page.getByText(/Untick it to see fireworks, water drops or constellations/)).toBeVisible();
+    await expect(page.getByText(/forest rests and musical explosions are off/)).toBeVisible();
     await page.getByRole('button', { name: 'Start the visualizer' }).click();
     await page.mouse.move(300, 300);
-    await expect(page.getByText(/Reduced motion is on, so fireworks, water drops and constellations are off/)).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Style' })).toHaveValue('glow');
-    await page.getByRole('combobox', { name: 'Style' }).selectOption('ripples');
-    await expect(page.getByRole('combobox', { name: 'Style' })).toHaveValue('ripples');
-    await expect(page.getByRole('button', { name: 'Reduce motion' })).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByText(/Reduced motion is on/)).toHaveCount(0);
+    await expect(page.getByText('Reduced motion · Soft glow')).toBeVisible();
+    await page.getByRole('button',{name:'Scene',exact:true}).click();
+    const effect=page.getByLabel('Visual effect');
+    await expect(effect).toHaveValue('glow');
+    await expect(effect).toBeDisabled();
+    await page.getByRole('button',{name:'Settings',exact:true}).click();
+    const reduced = page.getByRole('button',{name:/Reduce motion/});
+    await expect(reduced).toHaveAttribute('aria-pressed','true');
+    await reduced.click();
+    await expect(reduced).toHaveAttribute('aria-pressed','false');
+    await page.getByRole('button',{name:'Scene',exact:true}).click();
+    await effect.selectOption('ripples');
+    await expect(effect).toHaveValue('ripples');
+
   });
 });
 
@@ -245,15 +257,13 @@ test('recorded track: 氤氲之森 by CMJ loads from the site and drives the vis
   await page.getByRole('button', { name: 'Play test tone' }).click();
   await page.getByRole('button', { name: 'Play test tone again' }).waitFor();
   await page.getByRole('button', { name: 'Hear music in your colors' }).click();
-  await page.getByRole('button', { name: 'Start the visualizer' }).click();
-  await page.mouse.move(300, 300);
-  const music = page.getByRole('combobox', { name: 'Music' });
-  await expect(music.locator('option', { hasText: '氤氲之森' })).toHaveCount(1);
   const [res] = await Promise.all([
-    page.waitForResponse((r) => r.url().includes('tracks/yinyun-zhisen-cmj.mp3')),
-    music.selectOption('yinyun'),
+    page.waitForResponse(r => r.url().includes('tracks/yinyun-zhisen-cmj.mp3')),
+    page.getByRole('button',{name:'Start the visualizer'}).click(),
   ]);
-  expect(res.status()).toBe(200);
+  expect([200,206]).toContain(res.status());
+  await expect(page.locator('.track-identity')).toContainText('氤氲之森');
+  await expect(page.locator('.track-identity')).toContainText('CMJ');
   await expect(page.locator('.immersive .status')).toContainText(/Closest to/, { timeout: 30000 });
   await page.mouse.move(310, 300);
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
@@ -275,11 +285,14 @@ test('stereo: a demo track places sounds left and right, and the switch turns it
   await page.getByRole('button', { name: 'Hear music in your colors' }).click();
   await page.getByRole('button', { name: 'Start the visualizer' }).click();
   await page.mouse.move(300, 300);
-  await page.getByRole('combobox', { name: 'Music' }).selectOption('bloom');
+  await page.getByRole('button',{name:'Music library'}).click();
+  await page.getByRole('button',{name:/^Slow bloom/}).click();
   const status = page.locator('.immersive .status');
   await expect(status).toContainText(/on the left/, { timeout: 30000 });
   await expect(status).toContainText(/on the right/, { timeout: 30000 });
   await page.mouse.move(310, 300);
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.getByText('Advanced settings').click();
   const sw = page.getByRole('button', { name: /Left\/right/ });
   await expect(sw).toHaveAttribute('aria-pressed', 'true');
   await sw.click();
@@ -317,16 +330,17 @@ test('picker: shade plane snaps to what the screen can show; hex field sets an e
 test('listen now: default colors without the test, then find your own colors from the visualizer', async ({ page }) => {
   await page.goto('/');
   if (process.env.SHOTS) await page.screenshot({ path: '/tmp/listen-landing.png' });
-  await page.getByRole('button', { name: 'Listen now in default colors' }).click();
+  await page.getByRole('button', { name: 'Enter the Musical World' }).click();
   await page.getByLabel(/wearing headphones/).check();
   await page.getByLabel(/moving light and color/).check();
   await page.getByRole('button', { name: 'Play test tone' }).click();
   await page.getByRole('button', { name: 'Play test tone again' }).waitFor();
   await page.getByRole('button', { name: 'Hear music in default colors' }).click();
-  await expect(page.getByText(/sparks in a default color/)).toBeVisible();
+  await expect(page.getByText(/generic default palette/)).toBeVisible();
   await page.getByRole('button', { name: 'Start the visualizer' }).click();
   await page.mouse.move(300, 300);
-  await expect(page.getByText('These are generic default colors, not yours.')).toBeVisible();
+  await expect(page.getByText('Default colors',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
   if (process.env.SHOTS) await page.screenshot({ path: '/tmp/listen-viz.png' });
   await expect(page.locator('.immersive .status')).toContainText(/Closest to/, { timeout: 30000 });
   // No personal colors yet, so no toggle.

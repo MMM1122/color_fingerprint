@@ -10,42 +10,37 @@ import { renderTone } from './synth';
 
 /** Tracks generated in code (rendered in a Web Worker). */
 export type GeneratedTrackId = 'rain' | 'bloom' | 'voices';
-/** Recorded tracks shipped as files in public/tracks/. Each must be credited in ATTRIBUTION.md. */
-export type FileTrackId = 'yinyun';
+export type FileTrackId = 'yinyun' | 'childhood' | 'growing-up' | 'wonderful' | 'aurora';
 export type TrackId = GeneratedTrackId | FileTrackId;
-
-export type TrackInfo = {
-  id: TrackId;
-  title: string;
-  description: string;
-  /** Path under public/, for recorded tracks. */
-  file?: string;
-  /** Language of the title, when it isn't English (for screen readers). */
-  lang?: string;
-  credit?: string;
-};
-
-export const TRACKS: TrackInfo[] = [
-  { id: 'rain', title: 'Rain on the keys', description: 'Piano arpeggios across three octaves' },
-  { id: 'bloom', title: 'Slow bloom', description: 'Bowed-string chords with a pure-tone melody' },
-  { id: 'voices', title: 'Four voices', description: 'Piano, strings, pure tone and a sung "ah" taking turns' },
-  {
-    id: 'yinyun',
-    title: '氤氲之森 – CMJ',
-    description: 'Recorded track by CMJ, used with permission',
-    file: 'tracks/yinyun-zhisen-cmj.mp3',
-    lang: 'zh',
-    credit: '“氤氲之森” by CMJ, used with permission.',
-  },
-];
-
-export const isFileTrack = (id: TrackId): id is FileTrackId => Boolean(TRACKS.find((t) => t.id === id)?.file);
-
-type Note = { t: number; midi: number; dur: number; timbre: Timbre; vel: number };
-
+export const DEFAULT_TRACK = 'yinyun' as const;
+export const COLLECTIONS = ['Forest Waltz', 'Butterfly Dreams', 'Moonlight', 'Rain and Soul', 'Aurora', 'Experimental Audio'] as const;
+export type Collection = typeof COLLECTIONS[number];
+type BaseTrack = { title: string; artist: string; description: string; collection: Collection; duration: number; lang?: string };
+export type Recording = BaseTrack & { id: FileTrackId; file: string; gain: number; source?: string };
+export type TrackInfo = Recording | (BaseTrack & { id: GeneratedTrackId });
+function buckley(id: Exclude<FileTrackId, 'yinyun'>, title: string, collection: Collection, description: string, duration: number, gain: number): Recording {
+  return {id, title, collection, description, duration, gain, artist: 'Scott Buckley',
+    file: 'tracks/' + id + '.mp3', source: 'https://www.scottbuckley.com.au/library/' + id + '/'};
+}
 const CHORDS = {
   C: [48, 52, 55], Am: [45, 48, 52], F: [41, 45, 48], G: [43, 47, 50], Em: [40, 43, 47], Dm: [38, 41, 45],
 };
+
+export const TRACKS: TrackInfo[] = [
+  {id: DEFAULT_TRACK, title: '氤氲之森', artist: 'CMJ', collection: 'Forest Waltz', description: 'The forest opening piece', lang: 'zh', duration: 163.38, file: 'tracks/yinyun-zhisen-cmj.mp3', gain: .80661},
+  buckley('childhood', 'Childhood', 'Butterfly Dreams', 'Tender piano and strings', 137.08, .80064),
+  buckley('growing-up', 'Growing Up', 'Moonlight', 'A reflective piano solo in triplets', 115.2, .96902),
+  buckley('wonderful', 'Wonderful', 'Rain and Soul', 'A buoyant groove for organ, vibes, bass and drums', 133.65, .61359),
+  buckley('aurora', 'Aurora', 'Aurora', 'Warm synths and swelling orchestral strings', 498.77, .72468),
+  ...(['rain','bloom','voices'] as const).map((id, i) => ({
+    id, title: ['Rain on the keys','Slow bloom','Four voices'][i], artist: 'Color Fingerprint',
+    description: 'A synthesized sound–color study', collection: 'Experimental Audio' as const,
+    duration: Math.max(...composition(id).map(n => n.t + n.dur)) + 1,
+  })),
+];
+export const isRecording = (track: TrackInfo): track is Recording => 'file' in track;
+
+type Note = { t: number; midi: number; dur: number; timbre: Timbre; vel: number; pan?: number };
 
 function rainNotes(): Note[] {
   const notes: Note[] = [];
@@ -110,9 +105,16 @@ export function panFor(timbre: Timbre, midi: number): number {
   return 0;
 }
 
+export function composition(id: GeneratedTrackId): Note[] {
+  return id === 'rain' ? rainNotes() : id === 'bloom' ? bloomNotes() : voicesNotes();
+}
+
 /** Stereo version of a demo track: each note placed with an equal-power pan law. Returns [left, right]. */
 export function renderTrackStereo(id: GeneratedTrackId, sampleRate: number): [Float32Array, Float32Array] {
-  const notes = id === 'rain' ? rainNotes() : id === 'bloom' ? bloomNotes() : voicesNotes();
+  return renderNotesStereo(composition(id), sampleRate);
+}
+
+export function renderNotesStereo(notes: Note[], sampleRate: number): [Float32Array, Float32Array] {
   const end = Math.max(...notes.map((n) => n.t + n.dur)) + 1;
   const len = Math.ceil(end * sampleRate);
   const left = new Float32Array(len);
@@ -120,7 +122,7 @@ export function renderTrackStereo(id: GeneratedTrackId, sampleRate: number): [Fl
   notes.forEach((n, i) => {
     const fade = n.timbre === 'strings' || n.timbre === 'voice' ? 200 : n.timbre === 'sine' ? 40 : 15;
     const tone = renderTone(n.timbre, n.midi, sampleRate, { durationMs: n.dur * 1000, fadeMs: fade, velocity: n.vel, seed: i + 1 });
-    const theta = ((panFor(n.timbre, n.midi) + 1) * Math.PI) / 4;
+    const theta = (((n.pan ?? panFor(n.timbre, n.midi)) + 1) * Math.PI) / 4;
     // ×√2 so a centred note is as loud in each ear as in the mono version.
     const gl = Math.cos(theta) * Math.SQRT2;
     const gr = Math.sin(theta) * Math.SQRT2;
@@ -144,7 +146,7 @@ export function renderTrackStereo(id: GeneratedTrackId, sampleRate: number): [Fl
 }
 
 export function renderTrack(id: GeneratedTrackId, sampleRate: number): Float32Array {
-  const notes = id === 'rain' ? rainNotes() : id === 'bloom' ? bloomNotes() : voicesNotes();
+  const notes = composition(id);
   const end = Math.max(...notes.map((n) => n.t + n.dur)) + 1;
   const out = new Float32Array(Math.ceil(end * sampleRate));
   notes.forEach((n, i) => {

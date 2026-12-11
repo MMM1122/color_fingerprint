@@ -6,7 +6,7 @@ export default defineConfig({
   use: {
     permissions: ['microphone', 'camera'],
     baseURL: 'http://localhost:4174',
-    launchOptions: { args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+    launchOptions: { channel: process.env.PLAYWRIGHT_CHANNEL, args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...(process.env.PLAYWRIGHT_NATIVE_GPU ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])] },
   },
   webServer: {
     // Built with a mock Supabase address; tests/e2e/mockSupabase.ts answers those requests.

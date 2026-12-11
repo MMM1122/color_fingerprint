@@ -63,12 +63,13 @@ export function About() {
         </p>
         <h2 style={{ fontSize: 'var(--t-lg)' }}>Sounds</h2>
         <p>
-          The piano, pure-tone, bowed-string and sung "ah" sounds, and the three built-in tracks, are generated in
-          your browser by this site's own code. They are stand-ins until openly licensed recordings are chosen.
+          The piano, pure-tone, bowed-string and sung "ah" sounds, and the three Experimental Audio tracks are generated in
+          your browser by this site's own code. The listening library uses recorded performances.
         </p>
         <p>
           Music: <span lang="zh">“氤氲之森”</span> (Yinyun Zhi Sen) by CMJ, used with permission.
         </p>
+        <p>“Childhood”, “Growing Up”, “Wonderful” and “Aurora” by Scott Buckley accompany the interactive artwork. Each recording is released under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <a href="https://www.scottbuckley.com.au/library/">www.scottbuckley.com.au</a></p>
         <h2 style={{ fontSize: 'var(--t-lg)' }}>Research</h2>
         <ul style={{ maxWidth: 'var(--measure)' }}>
           <li>Eagleman, Kagan, Nelson, Sagaram and Sarma (2007). A standardized test battery for the study of synesthesia. Journal of Neuroscience Methods.</li>

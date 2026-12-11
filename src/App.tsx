@@ -35,6 +35,13 @@ export default function App() {
     document.title = TITLES[screen];
   }, [screen]);
 
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const changed = () => { if (media.matches) useApp.getState().setPrefs({ reducedMotion: true }); };
+    media.addEventListener('change', changed);
+    return () => media.removeEventListener('change', changed);
+  }, []);
+
   // Any screen that makes sound requires setup on this page load.
   useEffect(() => {
     if ((screen === 'calibration' || screen === 'immersive') && !setupDone) go('setup');

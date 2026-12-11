@@ -25,8 +25,9 @@ import { RIPPLES, Ripples } from './shapes';
 import { CONSTELLATION, Constellation, starAlpha } from './constellation';
 import type { Timbre } from '../types';
 
-export type VisualStyle = 'fireworks' | 'ripples' | 'constellation' | 'glow';
+export type VisualStyle = 'forest-bloom' | 'fireworks' | 'ripples' | 'constellation' | 'glow';
 export const VISUAL_STYLES: { id: VisualStyle; label: string }[] = [
+  { id: 'forest-bloom', label: 'Forest Bloom' },
   { id: 'fireworks', label: 'Fireworks' },
   { id: 'ripples', label: 'Water drops' },
   { id: 'constellation', label: 'Constellation' },
@@ -43,6 +44,7 @@ export type Particle = {
   age: number; life: number; fadeIn: number;
   peak: number; grain: number;
   alpha: number;
+  shape?: 'ribbon' | 'petals' | 'garden' | 'light' | 'hoof';
 };
 
 export type FieldInput = {
@@ -54,6 +56,9 @@ export type FieldInput = {
   silent: boolean;
   /** Closest timbre right now. */
   timbre?: Timbre;
+  duration?: number;
+  confidence?: number;
+  timestamp?: number;
   /** Stereo position of the sound, when the source is stereo. null = mono, use the whole width. */
   space?: { pan: number; width: number } | null;
 };
@@ -69,7 +74,7 @@ export function spatialX(space: { pan: number; width: number } | null | undefine
   return Math.min(range, Math.max(-range, x));
 }
 
-export type FieldOptions = { reducedMotion: boolean; intensity: number; aspect: number; style?: VisualStyle };
+export type FieldOptions = { reducedMotion: boolean; intensity: number; aspect: number; style?: VisualStyle; budget?: number };
 
 const CAPACITY = 320;
 export const SPARK_CAPACITY = 1600;
@@ -166,7 +171,13 @@ export class ParticleField {
   }
 
   setReducedMotion(r: boolean) {
+    if (r === this.opts.reducedMotion) return;
     this.opts.reducedMotion = r;
+    if (r) {
+      this.sparks.active.fill(0); this.ripples.active.fill(0);
+      for (const star of this.constellation.stars) star.active = false;
+      for (const p of this.particles) if (p.shape) p.active = false;
+    }
     this.lumLimiter = new FlashLimiter(defaultLimiterOptions(r));
     this.redLimiter = new FlashLimiter(defaultLimiterOptions(r));
   }
@@ -181,6 +192,31 @@ export class ParticleField {
     return spatialX(this.space, range, this.rng(), this.rng());
   }
 
+  /** Reuse the glow pool so woodland highlights share the luminance and saturated-red budget. */
+  woodlandMark(kind: NonNullable<Particle['shape']>, x: number, y: number, color: Oklch, size: number, life: number) {
+    const p = this.particles.find(q => !q.active);
+    if (!p) return;
+    const rgb = oklchToRgb01(color);
+    Object.assign(p, { active: true, shape: kind, x, y, vx: kind === 'ribbon' ? .025 : 0,
+      vy: kind === 'petals' ? .026 : 0, size, rgb, lum: relativeLuminance(rgb), red: redness(color),
+      age: 0, life, fadeIn: kind === 'garden' ? .75 : .36, peak: this.opts.intensity * (kind === 'light' ? .46 : .82),
+      grain: 0, alpha: 0 });
+  }
+
+  private bloom(input: FieldInput, now: number) {
+    if (!input.color || input.midi == null) return;
+    const loud = Math.min(1, input.rms / .25);
+    if (input.timbre === 'sine') this.drop(input.color, input.midi, loud, now);
+    else if (!input.timbre || input.timbre === 'piano') this.burst(input.color, input.midi, loud, now);
+    else {
+      const ribbon = input.timbre === 'strings';
+      this.woodlandMark(ribbon ? 'ribbon' : 'petals', this.x(this.opts.aspect * .78), -.72 + 1.44 * this.heightFor(input.midi),
+        input.color, (ribbon ? .22 : .084) * (.7 + loud * .6), Math.min(8, 2 + (input.duration ?? 1.2)));
+      this.lastBurst = now;
+      this.recentBursts.push(now);
+    }
+  }
+
   private spawnGlow(color: Oklch, midi: number, loud: number, grain: number, faint: boolean) {
     const p = this.particles.find((q) => !q.active);
     if (!p) return;
@@ -188,6 +224,7 @@ export class ParticleField {
     const t = this.heightFor(midi);
     const a = this.opts.aspect;
     p.active = true;
+    p.shape = undefined;
     p.x = this.x(a * 0.85);
     p.y = -0.8 + t * 1.6 + (this.rng() - 0.5) * 0.15;
     const speed = (r ? 0.012 : 0.035) * (0.6 + this.rng() * 0.8);
@@ -213,8 +250,9 @@ export class ParticleField {
     const a = this.opts.aspect;
     const cx = this.x(a * 0.75);
     const cy = -0.7 + t * 1.4;
-    const count = Math.round((F.minSparks + (F.maxSparks - F.minSparks) * loud) * (0.5 + 0.5 * this.opts.intensity));
-    const speedScale = 0.7 + 0.6 * loud;
+    const fine = this.style === 'forest-bloom';
+    const count = Math.round((fine ? .55 : 1) * (this.opts.budget ?? 1) * (F.minSparks + (F.maxSparks - F.minSparks) * loud) * (0.5 + 0.5 * this.opts.intensity));
+    const speedScale = (fine ? 0.53 : 1) * (0.7 + 0.6 * loud);
     for (let k = 0; k < count; k++) {
       const i = sp.take();
       const ang = (k / count) * Math.PI * 2 + this.rng() * 0.3;
@@ -223,11 +261,11 @@ export class ParticleField {
       sp.y[i] = cy;
       sp.vx[i] = Math.cos(ang) * v;
       sp.vy[i] = Math.sin(ang) * v;
-      sp.size[i] = F.size[0] + (F.size[1] - F.size[0]) * this.rng();
+      sp.size[i] = (fine ? .48 : 1) * (F.size[0] + (F.size[1] - F.size[0]) * this.rng());
       sp.age[i] = 0;
       sp.life[i] = F.life[0] + (F.life[1] - F.life[0]) * this.rng();
       // Small per-spark variation so a burst shimmers instead of looking flat.
-      const c: Oklch = [
+      const c: Oklch = fine ? color : [
         Math.min(0.97, Math.max(0.2, color[0] + (this.rng() - 0.5) * 0.12)),
         color[1] * (0.85 + this.rng() * 0.3),
         color[2] + (this.rng() - 0.5) * 8,
@@ -260,7 +298,7 @@ export class ParticleField {
       rp.x[i] = cx;
       rp.y[i] = cy;
       rp.r[i] = 0;
-      rp.speed[i] = speed * (1 - k * 0.08);
+      rp.speed[i] = speed * (this.style === 'forest-bloom' ? .46 : 1) * (1 - k * 0.08);
       rp.thick[i] = (R.thickness[1] - (R.thickness[1] - R.thickness[0]) * t) * (0.8 + 0.4 * loud);
       rp.age[i] = -k * R.ringGap;
       rp.life[i] = R.life[0] + (R.life[1] - R.life[0]) * this.rng();
@@ -306,7 +344,32 @@ export class ParticleField {
     this.lastBurst = now;
   }
 
-  update(input: FieldInput, dt: number, now: number): void {
+  clearEffects() {
+    for (const p of this.particles) p.active = false;
+    for (const star of this.constellation.stars) star.active = false;
+    this.constellation.last = null;
+    this.sparks.active.fill(0); this.ripples.active.fill(0);
+    this.spawnCredit = 0; this.loud = 0;
+    // Keep the rolling burst and flash budgets across seeks and track changes.
+  }
+
+  private scoreNote(note: FieldInput, now: number) {
+    if (!note.color || note.midi == null) return;
+    this.space = note.space;
+    const loud = Math.min(1, note.rms / .25);
+    if (this.style === 'glow') {
+      const cap = this.opts.reducedMotion ? 3 : 8;
+      if (this.recentSpawns.length >= cap) return;
+      this.spawnGlow(note.color, note.midi, loud, 0, false); this.recentSpawns.push(now);
+    } else if (this.recentBursts.length < (this.style === 'ripples' || this.style === 'forest-bloom' && note.timbre === 'sine' ? 3 : 4)) {
+      if (this.style === 'forest-bloom') this.bloom(note, now);
+      else if (this.style === 'ripples') this.drop(note.color, note.midi, loud, now);
+      else if (this.style === 'fireworks') this.burst(note.color, note.midi, loud, now);
+      else this.star(note.color, note.midi, loud, now);
+    }
+  }
+
+  update(input: FieldInput, dt: number, now: number, score?: readonly FieldInput[]): void {
     const r = this.opts.reducedMotion;
     const style = this.style;
     this.space = input.space ?? null;
@@ -317,8 +380,11 @@ export class ParticleField {
     const maxPerSec = r ? 3 : style === 'fireworks' ? 2 : 8;
     this.recentSpawns = this.recentSpawns.filter((t) => now - t < 1);
     this.recentBursts = this.recentBursts.filter((t) => now - t < 1);
-    if (input.color && input.midi != null && !input.silent) {
-      if (style === 'fireworks') {
+    if (score) for (const note of score) this.scoreNote(note, now);
+    if (!score && input.color && input.midi != null && !input.silent) {
+      if (style === 'forest-bloom') {
+        if ((input.onset || now - this.lastBurst > (input.timbre === 'strings' ? .52 : 1.2)) && this.recentBursts.length < (input.timbre === 'sine' ? 3 : 4)) this.bloom(input, now);
+      } else if (style === 'fireworks') {
         const wantBurst = input.onset || (now - this.lastBurst > FIREWORKS.idleBurstEvery && this.loud > 0.08);
         if (wantBurst && this.recentBursts.length < FIREWORKS.maxBurstsPerSec) {
           this.burst(input.color, input.midi, this.loud, now);
@@ -376,7 +442,7 @@ export class ParticleField {
       const fout = Math.min(1, (p.life - p.age) / (p.life * 0.4));
       p.alpha = p.peak * fin * fout;
       // A Gaussian blob of "size" diameter covers about π(size/2)² × 0.5 of full intensity.
-      const cover = (Math.PI * (p.size / 2) ** 2 * 0.5) / area;
+      const cover = p.shape ? 4 * p.size ** 2 / area : (Math.PI * (p.size / 2) ** 2 * 0.5) / area;
       lum += p.alpha * p.lum * cover * (1 + BLOOM_GAIN);
       red += p.alpha * p.red * cover * (1 + BLOOM_GAIN);
     }

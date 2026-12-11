@@ -8,6 +8,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SPARK_CAPACITY, STREAK_SECONDS, type ParticleField } from './particles';
+import { Forest, type Environment, type ForestSettings } from './forest';
+import type { FieldInput } from './particles';
 import { RIPPLES } from './shapes';
 import { CONSTELLATION } from './constellation';
 
@@ -37,8 +39,23 @@ const fragment = /* glsl */ `
   void main() {
     float r = length(vUv) * 2.0;           // 0 at center, 1 at quad edge
     float a = exp(-r * r * 3.2);           // soft Gaussian falloff
+    if (vGrain < -0.5) {
+      if (vGrain > -1.5) {
+        float curve = vUv.y - .14*sin(vUv.x*8.+uTime*1.2);
+        a = exp(-curve*curve*550.) * (1.-smoothstep(.12,.5,abs(vUv.x)));
+      } else if (vGrain < -2.5) {
+        float rim=length(vec2(vUv.x,vUv.y*2.4))-.32;
+        float toes=length(vec2(abs(vUv.x)-.060,vUv.y*0.6));
+        a=.45*exp(-rim*rim*440.)+.55*exp(-toes*toes*85.);
+      } else {
+        float theta = atan(vUv.y,vUv.x);
+        float petal = .24+.102*cos(theta*5.+.2);
+        a = (1.-smoothstep(petal-.06,petal+.02,length(vUv))) *
+            (.46+.54*smoothstep(.04,petal,length(vUv)));
+      }
+    }
     if (a < 0.003) discard;
-    float g = mix(1.0, 0.65 + 0.7 * hash(gl_FragCoord.xy + floor(uTime * 12.0)), vGrain * 0.6);
+    float g = mix(1.0, 0.65 + 0.7 * hash(gl_FragCoord.xy + floor(uTime * 12.0)), max(0.,vGrain) * 0.6);
     gl_FragColor = vec4(vColor.rgb * a * vColor.a * g * uExposure, 1.0);
   }
 `;
@@ -204,7 +221,33 @@ export class AssociatorScene {
   private lineAttr: THREE.InstancedBufferAttribute;
   private lineA: THREE.InstancedBufferAttribute;
   private lineB: THREE.InstancedBufferAttribute;
+  private forest: Forest | null = null;
+  private budget = 1;
+  private currentRatio = 0;
   aspect = 1;
+
+  updateWorld(view: Environment, field: ParticleField, input: FieldInput, dt: number, settings: ForestSettings) {
+    if (view === 'forest' && !this.forest) {
+      this.forest = new Forest();
+      this.scene.add(this.forest.group);
+    }
+    if (this.forest) {
+      this.forest.group.visible = view === 'forest';
+      if (this.forest.group.visible) this.forest.step(field, input, dt, settings, this.canvas.clientWidth, this.budget);
+    }
+  }
+
+  adapt(fps: number, quality: ForestSettings['quality']) {
+    this.budget = quality === 'low' ? .45 : quality === 'high' ? 1 :
+      Math.max(.42, Math.min(1, this.budget + (fps < 28 ? -.18 : fps > 53 ? .035 : 0)));
+    const ratio = Math.min(1.5, window.devicePixelRatio) * Math.round(this.budget * 5) / 5;
+    if (ratio !== this.currentRatio) {
+      this.currentRatio = ratio;
+      this.renderer.setPixelRatio(ratio); this.composer.setPixelRatio(ratio); this.resize();
+    }
+    return this.budget;
+  }
+
 
   constructor(private canvas: HTMLCanvasElement, capacity: number) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -378,7 +421,7 @@ export class AssociatorScene {
       c[n * 4 + 1] = toLinear(p.rgb[1]);
       c[n * 4 + 2] = toLinear(p.rgb[2]);
       c[n * 4 + 3] = p.alpha;
-      g[n] = p.grain;
+      g[n] = p.shape === 'hoof' ? -3 : p.shape === 'ribbon' ? -1 : p.shape === 'petals' || p.shape === 'garden' ? -2 : p.grain;
       n++;
     }
     this.geometry.instanceCount = n;
@@ -464,10 +507,13 @@ export class AssociatorScene {
     this.bloom.strength = (field.style === 'fireworks' ? 0.9 : crisp ? 0.75 : 0.5) * field.exposure;
     const [r, gg, b] = field.background;
     this.renderer.setClearColor(new THREE.Color(toLinear(r), toLinear(gg), toLinear(b)), 1);
+    // Keep the painted landscape independent of the audio-reactive bloom exposure.
+    this.bloom.enabled = !this.forest?.group.visible && this.budget > .6;
     this.composer.render();
   }
 
   dispose() {
+    this.forest?.dispose();
     this.setVideo(null);
     this.sparkGeometry.dispose();
     this.sparkMaterial.dispose();
@@ -479,6 +525,7 @@ export class AssociatorScene {
     this.lineMaterial.dispose();
     this.geometry.dispose();
     this.material.dispose();
+    for (const pass of this.composer.passes) pass.dispose();
     this.composer.dispose();
     this.renderer.dispose();
   }

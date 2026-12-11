@@ -1,4 +1,4 @@
-# Color Fingerprint
+# Color Fingerprint — The Living Musical World
 
 **Live: https://color-fingerprint.fun** (Vercel, redeploys on every push to `main`; accounts and data
 in Supabase project `color-fingerprint`, region us-west-1).
@@ -22,26 +22,21 @@ Supabase. **To put it live, follow [DEPLOY.md](DEPLOY.md).**
 
 **What's in it**
 
-- **Listen now:** visitors can skip the test and hear music in a generic default palette straight away
-  ("Listen now in default colors" on the landing page). The setup and safety screen still comes first.
-  The visualizer says the colors aren't theirs and offers "Find your own colors" (resumes a test in progress).
+- **Enter the Musical World** opens the sound and light safety setup, then the enchanted forest. Visitors can listen immediately after setup. **Discover My Colors** starts or resumes the personal calibration.
 - **Phase 1:** landing, setup and safety, a 60-trial calibration (piano, pure tone, bowed strings and a sung
   "ah" × 5 notes × 3 repeats), results story, immersive visualizer with built-in tracks and file upload,
   local save and JSON export/import.
 - **Phase 2:** microphone input, camera view, the voice "ah" timbre, retest flow with a comparison to last
   time, a share card PNG (palette and title only), a calendar reminder for the retest, and iOS audio
   unlock on first tap.
-- **Music:** three tracks generated in code, plus "氤氲之森" by CMJ (used with permission, see
-  ATTRIBUTION.md). Visitors can also open their own audio file or use the microphone.
-- **Visual styles** (pick in the visualizer's Style menu). Reduced motion always uses soft glow.
-  - *Fireworks* (default): each note bursts into sharp sparks at its height, in your color for that note.
+- **Music library.** “氤氲之森” by CMJ opens the forest. Four recordings by Scott Buckley fill the other listening collections. Experimental Audio contains the three original synthesized studies. Favorites and forest settings are saved on this device. See [recording credits](ATTRIBUTION.md).
+- **Forest.** Softly drifting mist, articulated butterflies and a spotted fawn share the existing Three.js scene. A smoothed energy envelope and recent accents control flight, gait and occasional leaps. Hoofprints and flowers fade within a fixed particle pool.
+- **Scenes and effects.** Choose Enchanted Forest, Plain background or Camera independently of the effect. Reduced motion selects soft glow, stills the forest and prevents jumps and bursts.
+  - *Forest Bloom* (default) draws piano sparks, string ribbons, pure-tone rings and voice petals. Musical light uses the current color map.
+  - *Fireworks* bursts into sparks at the pitch height.
   - *Water drops*: each note lands like a drop and sends out rings. Higher notes make smaller, quicker rings.
   - *Constellation*: each note becomes a star at its pitch height in your color; thin lines join the stars
     from left to right, so the melody draws its own outline. A pause starts a new constellation.
-    The instrument picks the curve family (piano: rose, strings: spirograph, pure tone: Lissajous,
-    voice: flower). The note's pitch class sets the symmetry (3–11 petals or lobes), so octaves share a
-    shape. A pure tone's Lissajous figure uses the just-intonation ratio of the note above C, so a G (a
-    fifth, 3:2) draws a simple figure and dissonant intervals draw denser ones.
   - *Soft glow*: the slow, blurred "mind's eye" field.
 - **Left/right space** (on by default; switch in the visualizer). The left and right channels are analysed
   separately, so a sound in the left speaker appears on the left of the screen and pitch still sets the
@@ -81,7 +76,10 @@ src/audio/features.ts       Meyda + Pitchy per-frame features
 src/audio/timbreMatch.ts    reference vectors, distances, softmax weights, smoothing
 src/audio/pipeline.ts       stimulus rendering, references, LiveMapper (frame → color)
 src/audio/engine.ts         Web Audio via Tone.js: sound gate, volume, playback, analyser
-src/audio/tracks.ts         procedurally generated demo tracks (rendered in a Web Worker)
+src/audio/tracks.ts         recording catalog and original experimental scores
+src/audio/noteEvents.ts     per-note color mapping and transport-aligned score cursor
+src/audio/midiWorker.ts     local MIDI import and experimental stereo rendering
+src/visuals/forest.ts       woodland, butterfly instances, deer rig and personal highlights
 src/science/retest.ts       session comparison, retest timing, .ics reminder
 src/science/color.ts        culori conversions, CIELUV (D65), ΔE, OKLab means, hue math
 src/science/trials.ts       randomized order, no back-to-back repeats
@@ -144,17 +142,25 @@ These are places where the build departs from, or fills a gap in, the spec. Each
    close" upper limit (90) is a design choice with a TODO in config.
 8. **Analysis hop.** The AnalyserNode is read once per animation frame (about 735 samples at 44.1 kHz and
    60 fps) rather than an exact 512-sample hop. An AudioWorklet could give the exact hop if needed.
-9. **Fireworks style.** The spec describes the associator as "soft, blurred". At the owner's request the
-   default is now fireworks; soft glow is still available and is forced on with reduced motion
-   ("blur instead of bursts"). Bursts are capped at 4 per second.
+9. **Forest Bloom** uses the existing burst budgets and shared luminance and saturated-red limiters. The forest background bypasses the bloom effect. Reduced motion selects soft glow.
 10. **Retest scoring.** The fingerprint's consistency and patterns describe the latest visit; the personal
     map uses every visit's answers. "Moved very little / somewhat / a lot" between visits reuses the
     consistency bands, a design choice.
 11. **Camera view.** The camera is drawn dimmed (30%) behind the shapes. Real-world light in the camera
     image is not limited by the flash limiter, which only governs light the site generates.
-12. **Visual style.** Achromatic neutral grays everywhere, so the only colors on screen are the user's;
-   calibration sits on a mid-gray surround (standard for color matching). System fonts only, to avoid adding
-   a dependency. Colors, type and radii are tokens at the top of `src/styles.css`.
+12. **Visual style.** Calibration keeps its neutral gray surround. Landing and immersive listening use a separately styled woodland palette.
+
+## Playback, privacy and limitations
+
+Recordings stream from the site's own origin when selected. Playback applies the measured stereo-preserving gain before the analysis and volume paths. Microphone and uploaded audio stay on the device. Recorded music uses estimated onsets, dominant pitch and smoothed timbre weights. A polyphonic recording may contain more notes than the live estimator can distinguish.
+
+The three Experimental Audio compositions and local MIDI files supply timed note events directly. Chord notes retain separate pitches, durations, velocities, stereo positions and mapped colors. The scheduler reads the active audio transport. Seeking, looping or switching sources rebuilds or clears active events. Dense passages share a rate budget to limit flashes.
+
+Local MIDI supports standard format 0/1 with beat-based timing. Its four synthesized playback voices approximate instrument programs. String-family programs 40–51 use bowed strings, 52–54 use voice, 72–87 use pure tone and the remainder use piano. Percussion channels, pitch bends and sustain-pedal interpretation are currently omitted. Files are limited to 4 MB, five minutes, 15,000 notes and 1,500 seconds of combined note durations to bound worker memory and synthesis time. Uploaded files are available for the current visit.
+
+Rendering adapts pixel ratio, butterfly count and spark density. Hidden tabs suspend visual work. Devices without WebGL can listen with the still woodland illustration. Physical mobile devices and cross-browser performance remain field checks. The simulated luminance and red-channel tests do not establish medical safety.
+
+See the [desktop and mobile captures and validation notes](ACCEPTANCE.md#living-musical-world). For a local screenshot run, set `CAPTURE_WORLD=1` and run `npm run e2e -- tests/e2e/world.spec.ts --workers=1`. Set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome on macOS versions without a matching Playwright Chromium build. Set `PLAYWRIGHT_NATIVE_GPU=1` for the native graphics path.
 
 ## Safety model (spec section 6)
 

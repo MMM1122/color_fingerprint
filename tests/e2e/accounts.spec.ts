@@ -68,7 +68,7 @@ test('accounts: sign up, sync to a second device, sign out, delete', async ({ br
   await backend.install(b);
   const pageB = await b.newPage();
   await pageB.goto('/');
-  await expect(pageB.getByRole('button', { name: 'Find your colors' })).toBeVisible();
+  await expect(pageB.getByRole('button', { name: 'Discover My Colors' })).toBeVisible();
   expect(await localFingerprint(pageB)).toBeNull();
   await signIn(pageB, EMAIL, 'wrong-password');
   await expect(pageB.getByRole('alert')).toContainText('don’t match an account');
@@ -86,7 +86,7 @@ test('accounts: sign up, sync to a second device, sign out, delete', async ({ br
   // ---- Sign out on B: this device forgets the colors; the account keeps them ----
   await pageB.getByRole('button', { name: EMAIL }).click();
   await pageB.getByRole('button', { name: 'Sign out' }).click();
-  await expect(pageB.getByRole('button', { name: 'Find your colors' })).toBeVisible();
+  await expect(pageB.getByRole('button', { name: 'Discover My Colors' })).toBeVisible();
   expect(await localFingerprint(pageB)).toBeNull();
   expect(backend.rows.size).toBe(1);
 
@@ -99,7 +99,7 @@ test('accounts: sign up, sync to a second device, sign out, delete', async ({ br
   // ---- Delete the account from A ----
   await pageA.getByRole('button', { name: 'Delete account…' }).click();
   await pageA.getByRole('button', { name: 'Delete account', exact: true }).click();
-  await expect(pageA.getByRole('button', { name: 'Find your colors' })).toBeVisible();
+  await expect(pageA.getByRole('button', { name: 'Discover My Colors' })).toBeVisible();
   expect(backend.rows.size).toBe(0);
   expect(backend.users.size).toBe(0);
   expect(await localFingerprint(pageA)).toBeNull();

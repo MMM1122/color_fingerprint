@@ -1,479 +1,728 @@
 import { useEffect, useRef, useState } from 'react';
-import { SpatialTracker, sideWord } from '../audio/spatial';
 import type * as Tone from 'tone';
-import { ANALYSIS, ESTIMATED_MINUTES, STIMULI, TIMBRE_LABELS, midiToName } from '../config/stimuli';
+import { ANALYSIS, STIMULI, TIMBRE_LABELS, midiToName } from '../config/stimuli';
 import { useApp } from '../store/app';
+import { load, save } from '../storage/local';
 import {
   decodeFile,
+  getVolume,
   isPlaying,
   pauseSource,
+  playbackDuration,
+  playbackPosition,
+  playRecording,
   playSource,
   prepareStimuli,
   readFrame,
   readStereo,
   resumeSource,
   sampleRate,
+  seekSource,
+  setRepeat,
+  setVolume,
   startMic,
   stimulusArray,
-  stopMic,
   stopSource,
   trackBuffer,
 } from '../audio/engine';
+import { NoteTimeline, scoreFor, noteInput, type MusicalNoteEvent } from '../audio/noteEvents';
+import { openMidi } from '../audio/openMidi';
+import { SpatialTracker, sideWord } from '../audio/spatial';
 import { LiveMapper, referencesFromBuffers, renderStimulus } from '../audio/pipeline';
-import type { TimbreReferences } from '../audio/timbreMatch';
-import { topTimbre } from '../audio/timbreMatch';
-import { TRACKS, type TrackId } from '../audio/tracks';
+import { topTimbre, type TimbreReferences } from '../audio/timbreMatch';
+import { DEFAULT_TRACK, TRACKS, isRecording, type TrackId } from '../audio/tracks';
 import { makeDefaultMap, makePersonalMap } from '../mapping/personalMap';
-import { ParticleField, VISUAL_STYLES, type VisualStyle } from '../visuals/particles';
+import { ParticleField, type FieldInput, type VisualStyle } from '../visuals/particles';
+import { forestDefaults, type Environment, type ForestSettings } from '../visuals/forest';
 import { AssociatorScene } from '../visuals/scene';
+import MusicPlayer from '../components/MusicPlayer';
+import MusicLibrary from '../components/MusicLibrary';
+import SceneSelector from '../components/SceneSelector';
+import VisualSettings from '../components/VisualSettings';
+import { Icon, IconButton } from '../components/Icons';
 
-/** The warning shows every time immersive mode starts from a cold page load. */
 let warnedThisLoad = false;
-let cachedRefs: TimbreReferences | null = null;
-
-async function getReferences(): Promise<TimbreReferences> {
-  if (cachedRefs) return cachedRefs;
-  await prepareStimuli();
-  const sr = sampleRate();
-  cachedRefs = referencesFromBuffers(
-    STIMULI.map((s) => ({ stimulus: s, buffer: stimulusArray(s.id) ?? renderStimulus(s, sr) })),
-    sr,
-  );
-  return cachedRefs;
+let references: Promise<TimbreReferences> | undefined;
+function getReferences() {
+  return (references ??= prepareStimuli()
+    .then(() => {
+      const sr = sampleRate();
+      return referencesFromBuffers(
+        STIMULI.map((s) => ({ stimulus: s, buffer: stimulusArray(s.id) ?? renderStimulus(s, sr) })),
+        sr,
+      );
+    })
+    .catch((err) => {
+      references = undefined;
+      throw err;
+    }));
 }
 
 export default function Immersive() {
   const [warned, setWarned] = useState(warnedThisLoad);
-  if (!warned) return <Warning onContinue={() => ((warnedThisLoad = true), setWarned(true))} />;
-  return <Visualizer />;
-}
-
-function Warning({ onContinue }: { onContinue(): void }) {
   const { prefs, setPrefs, go, fingerprint } = useApp();
-  // Start generating the first track and the timbre references while the warning is read.
   useEffect(() => {
-    trackBuffer('rain').catch(() => undefined);
-    getReferences().catch(() => undefined);
+    void getReferences().catch(() => undefined);
   }, []);
+  if (warned) return <Visualizer />;
   return (
     <div className="warning">
       <div className="page stack">
-        <h1 style={{ fontSize: 'var(--t-xl)' }}>Moving light ahead</h1>
+        <h1>Moving light ahead</h1>
         <p>
-          The visualizer fills the screen with moving color. Brightness changes are limited to stay below
-          flashing thresholds, but if you are sensitive to light, take care or turn on reduced motion.
+          The visualizer fills the screen with moving color. Brightness changes are limited, but if you are
+          sensitive to light, take care or turn on reduced motion.
         </p>
         <label className="check">
-          <input type="checkbox" checked={prefs.reducedMotion} onChange={(e) => setPrefs({ reducedMotion: e.target.checked })} />
-          <span>Reduce motion: slower drifting, no sudden shapes.</span>
+          <input
+            type="checkbox"
+            checked={prefs.reducedMotion}
+            onChange={(e) => setPrefs({ reducedMotion: e.target.checked })}
+          />
+          <span>Reduce motion with slow, soft glows.</span>
         </label>
         <p className="quiet">
           {prefs.reducedMotion
-            ? 'With reduced motion on, you get the soft glow style. Untick it to see fireworks, water drops or constellations.'
-            : `You will start with fireworks: each note bursts into sparks in ${fingerprint ? 'your color' : 'a default color'}. Switch to water drops or constellations in the controls.`}
+            ? 'Reduced motion is on. The forest rests and musical explosions are off.'
+            : 'Butterflies and flowers respond to music in ' +
+              (fingerprint ? 'your personal colors.' : 'a generic default palette.')}
         </p>
         <div className="row">
-          <button className="primary" autoFocus onClick={onContinue}>Start the visualizer</button>
-          <button onClick={() => go(fingerprint ? 'results' : 'landing')}>{fingerprint ? 'Back to my colors' : 'Back'}</button>
+          <button
+            className="primary"
+            autoFocus
+            onClick={() => {
+              warnedThisLoad = true;
+              setWarned(true);
+            }}
+          >
+            Start the visualizer
+          </button>
+          <button onClick={() => go(fingerprint ? 'results' : 'landing')}>Back</button>
         </div>
       </div>
     </div>
   );
 }
 
-type Source = TrackId | 'file' | 'mic';
-type View = 'associator' | 'projector';
+type Source = TrackId | 'mic' | 'file';
+type Panel = 'Music library' | 'Settings' | 'Scene' | null;
+const catalog = (src: Source) => TRACKS.find((t) => t.id === src);
+const showFps = new URLSearchParams(location.search).has('fps');
 
 function Visualizer() {
-  const { fingerprint, prefs, go, setPrefs, startCalibration } = useApp();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [status, setStatus] = useState('Preparing…');
-  const [source, setSource] = useState<Source>('rain');
-  const [fileName, setFileName] = useState<string | null>(null);
+  const { fingerprint, prefs, setPrefs, go, startCalibration } = useApp();
+  const [source, setSource] = useState<Source>(DEFAULT_TRACK);
+  const [status, setStatus] = useState('Preparing the track…');
+  const [readout, setReadout] = useState('Listening…');
   const [playing, setPlaying] = useState(false);
-  const [intensity, setIntensity] = useState(0.8);
-  const [usePersonal, setUsePersonal] = useState(true);
-  const [controlsVisible, setControlsVisible] = useState(true);
-  const [readout, setReadout] = useState('');
-  const [fps, setFps] = useState<number | null>(null);
-  const [view, setView] = useState<View>('associator');
-  const [style, setStyle] = useState<VisualStyle>('fireworks');
-  const [stereo, setStereo] = useState(true);
-  const stereoRef = useRef(stereo);
-  stereoRef.current = stereo;
-  const camera = useRef<{ stream: MediaStream; el: HTMLVideoElement } | null>(null);
-  const showFps = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fps');
+  const [busy, setBusy] = useState(true);
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, updateVolume] = useState(getVolume);
+  const [repeat, setRepeating] = useState(false);
+  const [shuffle, setShuffle] = useState(false);
+  const [fileName, setFileName] = useState('');
+  const [panel, setPanel] = useState<Panel>(null);
+  const [awake, setAwake] = useState(true);
+  const [view, setView] = useState<Environment>('forest');
+  const [style, setStyle] = useState<VisualStyle>('forest-bloom');
+  const [personal, setPersonal] = useState(true);
+  const [stereo, setStereo] = useState(() => load<boolean>('stereo') ?? true);
+  const [intensity, setIntensity] = useState(() => load<number>('intensity') ?? 0.8);
+  const [settings, setSettings] = useState<ForestSettings>(() => ({
+    ...forestDefaults,
+    ...load<ForestSettings>('forest'),
+  }));
+  const [webgl, setWebgl] = useState(true);
+  const [fps, setFps] = useState(0);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const panelHeading = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const localFile = useRef<Tone.ToneAudioBuffer | null>(null);
+  const generation = useRef(0);
+  const timeline = useRef<NoteTimeline | null>(null);
+  const fileNotes = useRef<MusicalNoteEvent[] | null>(null);
+  const loadJob = useRef<AbortController | null>(null);
+  const discontinuity = useRef(0);
+  const scene = useRef<AssociatorScene | null>(null);
+  const sourceRef = useRef<Source>(DEFAULT_TRACK);
+  const cameraVideo = useRef<HTMLVideoElement | null>(null);
+  const latest = useRef({
+    view,
+    style,
+    personal,
+    stereo,
+    intensity,
+    settings,
+    reduced: prefs.reducedMotion,
+    repeat,
+    shuffle,
+    panel,
+    fingerprint,
+  });
+  latest.current = {
+    view,
+    style,
+    personal,
+    stereo,
+    intensity,
+    settings,
+    reduced: prefs.reducedMotion,
+    repeat,
+    shuffle,
+    panel,
+    fingerprint,
+  };
+  const track = catalog(source);
 
-  const live = useRef<{ mapper: LiveMapper; field: ParticleField; scene: AssociatorScene } | null>(null);
-  const fileBuffer = useRef<Tone.ToneAudioBuffer | null>(null);
-
-  // Build the pipeline and run the render loop.
+  function closePanel() {
+    setPanel(null);
+    opener.current?.focus();
+  }
+  function togglePanel(name: Panel) {
+    if (panel === name) {
+      closePanel();
+      return;
+    }
+    opener.current = document.activeElement as HTMLElement;
+    setPanel(name);
+  }
   useEffect(() => {
-    let raf = 0;
-    let disposed = false;
-    let onResize: (() => void) | null = null;
-    const frame = new Float32Array(ANALYSIS.frameSize);
-    const left = new Float32Array(ANALYSIS.frameSize);
-    const right = new Float32Array(ANALYSIS.frameSize);
-    (async () => {
+    if (panel) panelHeading.current?.focus();
+  }, [panel]);
+
+  function next(direction: number) {
+    const current = sourceRef.current;
+    const list = TRACKS.filter(
+      (t) => t.collection !== 'Experimental Audio' || catalog(current)?.collection === 'Experimental Audio',
+    );
+    const i = list.findIndex((t) => t.id === current);
+    const jump =
+      latest.current.shuffle && list.length > 1
+        ? 1 + Math.floor(Math.random() * (list.length - 1))
+        : direction;
+    void start(list[(i + jump + list.length) % list.length].id);
+  }
+  async function start(src: Source, upload?: File) {
+    const ticket = ++generation.current;
+    loadJob.current?.abort();
+    timeline.current = null;
+    discontinuity.current++;
+    stopSource();
+    setBusy(true);
+    setPlaying(false);
+    setPosition(0);
+    setDuration(0);
+    sourceRef.current = src;
+    setSource(src);
+    const finished = () => {
+      if (ticket === generation.current) next(1);
+    };
+    try {
+      if (src === 'mic') {
+        setStatus('Waiting for microphone permission…');
+        await startMic();
+      } else if (src === 'file') {
+        setStatus('Opening your file…');
+        if (upload) {
+          let decoded: Tone.ToneAudioBuffer;
+          let notes: MusicalNoteEvent[] | null = null;
+          if (/\.midi?$/i.test(upload.name)) {
+            const controller = new AbortController();
+            loadJob.current = controller;
+            const midi = await openMidi(upload, controller.signal);
+            decoded = midi.buffer;
+            notes = midi.notes;
+          } else decoded = await decodeFile(upload);
+          if (ticket !== generation.current) {
+            decoded.dispose();
+            return;
+          }
+          localFile.current?.dispose();
+          localFile.current = decoded;
+          fileNotes.current = notes;
+          setFileName(upload.name);
+        }
+        if (!localFile.current) throw new Error('Choose a local audio file.');
+        timeline.current = fileNotes.current ? new NoteTimeline(fileNotes.current) : null;
+        playSource(localFile.current, latest.current.repeat, finished);
+      } else {
+        setStatus('Preparing the track…');
+        const t = catalog(src)!;
+        if (isRecording(t)) await playRecording(t, latest.current.repeat, finished);
+        else {
+          const controller = new AbortController();
+          loadJob.current = controller;
+          const buf = await trackBuffer(t.id, controller.signal);
+          if (ticket !== generation.current) {
+            buf.dispose();
+            return;
+          }
+          timeline.current = new NoteTimeline(scoreFor(t.id));
+          playSource(buf, latest.current.repeat, finished);
+          buf.dispose();
+        }
+      }
+      if (ticket !== generation.current) return;
+      setPlaying(true);
+      setDuration(playbackDuration());
+      setStatus('');
+    } catch (err) {
+      if (ticket !== generation.current) return;
+      stopSource();
+      if (src === 'mic') {
+        sourceRef.current = DEFAULT_TRACK;
+        setSource(DEFAULT_TRACK);
+      }
+      setStatus(
+        src === 'mic'
+          ? 'Microphone unavailable. Check your browser permission or play a track.'
+          : 'Playback could not start. ' + (err as Error).message,
+      );
+    } finally {
+      if (ticket === generation.current) setBusy(false);
+    }
+  }
+  async function togglePlay() {
+    if (source === 'mic') {
+      if (playing) {
+        stopSource();
+        setPlaying(false);
+      } else await start('mic');
+    } else if (isPlaying()) {
+      pauseSource();
+      setPosition(playbackPosition());
+      setPlaying(false);
+    } else if (!playbackDuration()) await start(source);
+    else {
+      try {
+        await resumeSource();
+        setPlaying(isPlaying());
+      } catch {
+        setStatus('Press play again to resume audio.');
+      }
+    }
+  }
+
+  useEffect(() => {
+    let disposed = false,
+      raf = 0;
+    let field: ParticleField;
+    const frame = new Float32Array(ANALYSIS.frameSize),
+      left = frame.slice(),
+      right = frame.slice();
+    const resize = () => {
+      scene.current?.resize();
+    };
+    window.addEventListener('resize', resize);
+    async function init() {
       const refs = await getReferences();
       if (disposed) return;
-      const map = fingerprint ? makePersonalMap(fingerprint.anchors) : makeDefaultMap();
-      const scene = new AssociatorScene(canvasRef.current!, 320);
-      const field = new ParticleField({ reducedMotion: prefs.reducedMotion, intensity, aspect: scene.aspect, style });
-      const mapper = new LiveMapper(sampleRate(), refs, map);
+      try {
+        scene.current = new AssociatorScene(canvas.current!, 320);
+      } catch {
+        setWebgl(false);
+      }
+      if (cameraVideo.current) scene.current?.setVideo(cameraVideo.current);
+      let mappedFingerprint = latest.current.fingerprint,
+        usePersonal = latest.current.personal;
+      const makeMap = () =>
+        mappedFingerprint && usePersonal ? makePersonalMap(mappedFingerprint.anchors) : makeDefaultMap();
+      const mapper = new LiveMapper(sampleRate(), refs, makeMap());
       const spatial = new SpatialTracker(sampleRate());
-      live.current = { mapper, field, scene };
-      onResize = () => {
-        scene.resize();
-        field.opts.aspect = scene.aspect;
-      };
-      window.addEventListener('resize', onResize);
-      let last = performance.now();
-      let frames = 0;
-      let fpsT = last;
-      let readoutT = 0;
+      field = new ParticleField({
+        reducedMotion: latest.current.reduced,
+        intensity: latest.current.intensity,
+        aspect: 1,
+      });
+      let last = performance.now(),
+        windowStart = last,
+        lastUI = 0,
+        frames = 0,
+        seen = -1,
+        lastSustain = 0;
       const loop = (now: number) => {
-        const dt = Math.min(0.1, (now - last) / 1000);
+        if (disposed || document.hidden) return;
+        const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
         last = now;
+        const cfg = latest.current;
+        if (mappedFingerprint !== cfg.fingerprint || usePersonal !== cfg.personal) {
+          mappedFingerprint = cfg.fingerprint;
+          usePersonal = cfg.personal;
+          mapper.map = makeMap();
+        }
         readFrame(frame);
         const s = mapper.step(frame, now, dt * 1000);
-        readStereo(left, right);
         const f = s.features;
-        const sp = spatial.step(left, right, f.pitched ? f.pitchHz : null, dt * 1000);
-        const space = stereoRef.current && sp.active ? { pan: sp.pan, width: sp.width } : null;
-        field.update(
-          {
-            color: s.color,
-            midi: s.midi,
-            rms: s.features.rms,
-            onset: s.features.onset,
-            flatness: s.features.flatness,
-            silent: s.features.silent || !isPlaying(),
-            timbre: topTimbre(s.weights),
-            space,
-          },
-          dt,
-          now / 1000,
-        );
-        scene.render(field, now / 1000, field.opts.reducedMotion);
-        if (now - readoutT > 400) {
-          readoutT = now;
+        readStereo(left, right);
+        const stereoFrame = spatial.step(left, right, f.pitched ? f.pitchHz : null, dt * 1000);
+        const space =
+          cfg.stereo && stereoFrame.active ? { pan: stereoFrame.pan, width: stereoFrame.width } : null;
+        const timbre = topTimbre(s.weights);
+        const input: FieldInput = {
+          color: s.color,
+          midi: s.midi,
+          rms: f.rms,
+          onset: f.onset,
+          flatness: f.flatness,
+          silent: f.silent || !isPlaying(),
+          timbre,
+          space,
+          timestamp: playbackPosition(),
+          confidence: f.clarity,
+        };
+        if (scene.current) {
+          field.setReducedMotion(cfg.reduced);
+          field.opts.style = cfg.style;
+          field.opts.aspect = scene.current.aspect;
+          field.opts.intensity = cfg.intensity;
+          const score = timeline.current;
+          if (seen !== discontinuity.current) {
+            field.clearEffects();
+            score?.reset();
+            seen = discontinuity.current;
+            lastSustain = 0;
+          }
+          let notes: FieldInput[] | undefined;
+          if (score) {
+            notes = [];
+            if (isPlaying()) {
+              const clock = playbackPosition();
+              const batch = score.advance(clock);
+              if (batch.rebuilt) {
+                field.clearEffects();
+                lastSustain = clock;
+              }
+              notes = batch.on.map((n) => noteInput(n, mapper.map, cfg.stereo));
+              if (cfg.style === 'forest-bloom' && !cfg.reduced && clock - lastSustain > 0.72) {
+                for (const n of score.active.values())
+                  if (n.timbre === 'strings' && clock - n.startTime > 0.7)
+                    notes.push({
+                      ...noteInput(n, mapper.map, cfg.stereo),
+                      duration: n.startTime + n.duration - clock,
+                    });
+                lastSustain = clock;
+              }
+              let current: MusicalNoteEvent | undefined;
+              for (const n of score.active.values())
+                if (!current || n.startTime > current.startTime) current = n;
+              if (current)
+                Object.assign(input, noteInput(current, mapper.map, cfg.stereo), {
+                  rms: f.rms,
+                  onset: batch.on.length > 0,
+                });
+              else input.silent = true;
+            }
+          }
+          scene.current.updateWorld(cfg.view, field, input, dt, cfg.settings);
+          field.update(input, dt, now / 1000, notes);
+          scene.current.render(field, now / 1000, cfg.reduced);
+        }
+        if (now - lastUI >= 250) {
+          setPosition(playbackPosition());
+          setDuration(playbackDuration());
+          const side = input.space ? sideWord(input.space.pan) : null;
+          const label = input.timbre ? TIMBRE_LABELS[input.timbre].toLowerCase() : '';
           setReadout(
-            s.features.silent || s.midi == null
+            input.silent || input.midi == null
               ? 'Listening…'
-              : `Closest to ${TIMBRE_LABELS[topTimbre(s.weights)].toLowerCase()}, around ${midiToName(s.midi)}` +
-                  (space && sideWord(space.pan) ? `, ${sideWord(space.pan)}` : ''),
+              : (timeline.current ? label + ', ' : 'Closest to ' + label + ', around ') +
+                  midiToName(input.midi) +
+                  (side ? ', ' + side : ''),
           );
+          lastUI = now;
         }
         frames++;
-        if (now - fpsT > 1000) {
-          setFps(Math.round((frames * 1000) / (now - fpsT)));
+        if (now - windowStart >= 1200) {
+          const rate = (frames * 1000) / (now - windowStart);
+          if (showFps) setFps(Math.round(rate));
+          field.opts.budget = scene.current?.adapt(rate, cfg.settings.quality) ?? 1;
           frames = 0;
-          fpsT = now;
+          windowStart = now;
         }
         raf = requestAnimationFrame(loop);
       };
-      raf = requestAnimationFrame(loop);
-      setStatus('');
-      await start('rain');
-    })();
+      function visibility() {
+        cancelAnimationFrame(raf);
+        if (!document.hidden && !disposed) {
+          last = windowStart = performance.now();
+          frames = 0;
+          raf = requestAnimationFrame(loop);
+        }
+      }
+      document.addEventListener('visibilitychange', visibility);
+      removeVisibility = () => document.removeEventListener('visibilitychange', visibility);
+      visibility();
+    }
+    let removeVisibility = () => {};
+    void init().catch(() => {
+      if (!disposed) {
+        setWebgl(false);
+        setStatus('The visualizer could not initialize.');
+      }
+    });
+    void start(DEFAULT_TRACK);
     return () => {
       disposed = true;
-      if (onResize) window.removeEventListener('resize', onResize);
-      cancelAnimationFrame(raf);
+      generation.current++;
+      loadJob.current?.abort();
       stopSource();
-      live.current?.scene.dispose();
-      live.current = null;
+      localFile.current?.dispose();
+      localFile.current = null;
+      removeVisibility();
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', resize);
+      scene.current?.dispose();
+      scene.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Live settings.
-  useEffect(() => {
-    if (live.current) live.current.field.opts.intensity = intensity;
-  }, [intensity]);
-  useEffect(() => {
-    live.current?.field.setReducedMotion(prefs.reducedMotion);
-  }, [prefs.reducedMotion]);
-  useEffect(() => {
-    if (live.current) live.current.field.opts.style = style;
-  }, [style]);
-  useEffect(() => {
-    if (live.current && fingerprint) {
-      live.current.mapper.map = usePersonal ? makePersonalMap(fingerprint.anchors) : makeDefaultMap();
-    }
-  }, [usePersonal, fingerprint]);
-
-  // Camera: asked for only when the user picks the camera view, and stopped as soon as they leave it.
   useEffect(() => {
     if (view !== 'projector') return;
-    let cancelled = false;
+    let cancelled = false,
+      stream: MediaStream | undefined;
+    const el = document.createElement('video');
+    el.muted = true;
+    el.playsInline = true;
     (async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
-        const el = document.createElement('video');
-        el.muted = true;
-        el.playsInline = true;
         el.srcObject = stream;
-        // Track the stream immediately so cleanup can always stop it, even mid-startup.
-        camera.current = { stream, el };
         await el.play();
-        if (cancelled) return;
-        live.current?.scene.setVideo(el);
-        setStatus('');
-      } catch {
-        camera.current?.stream.getTracks().forEach((t) => t.stop());
-        camera.current = null;
         if (!cancelled) {
-          setStatus("The camera didn't start. Allow it in your browser's site settings, or stay in the mind's eye view.");
-          setView('associator');
+          cameraVideo.current = el;
+          scene.current?.setVideo(el);
+          setStatus('');
+        }
+      } catch {
+        if (!cancelled) {
+          setStatus('Camera unavailable. Check your browser permission.');
+          setView('forest');
         }
       }
     })();
     return () => {
       cancelled = true;
-      live.current?.scene.setVideo(null);
-      camera.current?.stream.getTracks().forEach((t) => t.stop());
-      if (camera.current) camera.current.el.srcObject = null;
-      camera.current = null;
+      cameraVideo.current = null;
+      scene.current?.setVideo(null);
+      stream?.getTracks().forEach((t) => t.stop());
+      el.srcObject = null;
     };
   }, [view]);
 
-  // Controls fade after 3 s without input, and come back on any pointer or key activity.
   useEffect(() => {
-    let t = window.setTimeout(() => setControlsVisible(false), 3000);
+    let timer = 0;
     const wake = () => {
-      setControlsVisible(true);
-      clearTimeout(t);
-      t = window.setTimeout(() => {
-        if (!document.activeElement?.closest('.controls')) setControlsVisible(false);
-      }, 3000);
+      setAwake(true);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setAwake(false), 3200);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') go(useApp.getState().fingerprint ? 'results' : 'landing');
+    const key = (e: KeyboardEvent) => {
       wake();
+      if (e.key === 'Escape') {
+        if (latest.current.panel) closePanel();
+        else if (!document.fullscreenElement) go(useApp.getState().fingerprint ? 'results' : 'landing');
+      }
     };
+    wake();
+    window.addEventListener('keydown', key);
     window.addEventListener('pointermove', wake);
     window.addEventListener('pointerdown', wake);
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('focusin', wake);
     return () => {
-      clearTimeout(t);
+      clearTimeout(timer);
+      window.removeEventListener('keydown', key);
       window.removeEventListener('pointermove', wake);
       window.removeEventListener('pointerdown', wake);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('focusin', wake);
     };
   }, [go]);
-
-  async function start(src: Source) {
-    try {
-      if (src === 'mic') {
-        setStatus('Waiting for microphone permission…');
-        await startMic();
-        setStatus('');
-        setPlaying(true);
-        return;
-      }
-      if (src === 'file') {
-        if (!fileBuffer.current) return;
-        playSource(fileBuffer.current, true);
-      } else {
-        setStatus('Preparing the track…');
-        const buf = await trackBuffer(src);
-        playSource(buf, true);
-        setStatus('');
-      }
-      setPlaying(true);
-    } catch (err) {
-      if (src === 'mic') {
-        if ((err as Error).message.startsWith('Microphone was turned off')) return;
-        setStatus("The microphone didn't start. Allow it in your browser's site settings, or pick a track.");
-        setSource('rain');
-        setPlaying(false);
-      } else {
-        setStatus(`That didn't play: ${(err as Error).message}`);
-      }
-    }
-  }
-
-  function togglePlay() {
-    if (source === 'mic') {
-      if (isPlaying()) {
-        stopMic();
-        setPlaying(false);
-      } else start('mic');
-      return;
-    }
-    if (isPlaying()) {
-      pauseSource();
-      setPlaying(false);
-    } else {
-      resumeSource();
-      setPlaying(true);
-    }
-  }
-
-  async function onFile(f: File) {
-    setStatus('Opening your file…');
-    try {
-      fileBuffer.current = await decodeFile(f);
-      setFileName(f.name);
-      setSource('file');
-      setStatus('');
-      await start('file');
-    } catch {
-      setStatus("That file couldn't be opened. Try an MP3, WAV, OGG or M4A file.");
-    }
-  }
-
+  const chromed = awake || panel !== null;
   return (
-    <div className="immersive">
-      <h1 className="visually-hidden">{fingerprint ? 'Music in your colors' : 'Music in default colors'}</h1>
+    <div className={'immersive world ' + (view === 'forest' ? 'in-forest' : '')} data-environment={view}>
       <canvas
-        ref={canvasRef}
-        aria-label={fingerprint ? 'Music visualization in your colors' : 'Music visualization in default colors'}
+        ref={canvas}
         role="img"
+        aria-label="Music visualization"
+        style={{ visibility: webgl ? 'visible' : 'hidden' }}
       />
-      {!fingerprint && (
-        <div className={`default-note${controlsVisible ? '' : ' hidden'}`}>
-          <span>These are generic default colors, not yours.</span>
-          <button
-            onClick={() => {
-              startCalibration();
-              go('calibration');
-            }}
-          >
-            Find your own colors ({ESTIMATED_MINUTES} min)
-          </button>
-        </div>
-      )}
-      <div className={`status${controlsVisible || status ? '' : ' hidden'}`} aria-live="polite">
-        {status || readout}
-        {showFps && fps != null && <span> ({fps} fps)</span>}
-        {prefs.reducedMotion && (
-          <span className="rm-note">
-            Reduced motion is on, so fireworks, water drops and constellations are off. Change it in the controls below.
-          </span>
-        )}
-      </div>
-      <div
-        className={`controls${controlsVisible ? '' : ' hidden'}`}
-        onFocus={() => setControlsVisible(true)}
-        role="toolbar"
-        aria-label="Visualizer controls"
-      >
-        <button onClick={togglePlay} aria-pressed={playing}>
-          {source === 'mic' ? (playing ? 'Stop listening' : 'Listen') : playing ? 'Pause' : 'Play'}
-        </button>
-        <label>
-          <span className="visually-hidden">Music</span>
-          <select
-            value={source}
-            onChange={(e) => {
-              const v = e.target.value as Source | 'upload';
-              if (v === 'upload') {
-                fileRef.current?.click();
-                return;
-              }
-              setSource(v);
-              start(v);
-            }}
-          >
-            {TRACKS.map((t) => (
-              <option key={t.id} value={t.id} lang={t.lang}>
-                {t.title}
-              </option>
-            ))}
-            {fileName && <option value="file">{fileName}</option>}
-            <option value="upload">Open a file from your device…</option>
-            <option value="mic">Microphone (live)</option>
-          </select>
-        </label>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="audio/*"
-          className="visually-hidden"
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (f) onFile(f);
-          }}
-        />
-        <label>
-          Intensity
-          <input type="range" min={0.2} max={1} step={0.05} value={intensity} onChange={(e) => setIntensity(Number(e.target.value))} />
-        </label>
-        <label>
-          <span className="visually-hidden">Style</span>
-          <select
-            value={prefs.reducedMotion ? 'glow' : style}
-            onChange={(e) => {
-              const v = e.target.value as VisualStyle;
-              setStyle(v);
-              // Picking a moving style is an explicit choice to allow it.
-              if (v !== 'glow' && prefs.reducedMotion) setPrefs({ reducedMotion: false });
-            }}
-            aria-describedby="style-note"
-          >
-            {VISUAL_STYLES.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-                {o.id !== 'glow' && prefs.reducedMotion ? ' (turns off reduced motion)' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          className="switch"
-          aria-pressed={prefs.reducedMotion}
-          onClick={() => setPrefs({ reducedMotion: !prefs.reducedMotion })}
-        >
-          Reduce motion: {prefs.reducedMotion ? 'on' : 'off'}
-        </button>
-        <button
-          className="switch"
-          aria-pressed={stereo}
-          aria-describedby="stereo-note"
-          onClick={() => setStereo((v) => !v)}
-        >
-          Left/right: {stereo ? 'on' : 'off'}
-        </button>
-        <label>
-          <span className="visually-hidden">View</span>
-          <select value={view} onChange={(e) => setView(e.target.value as View)} aria-describedby="view-note">
-            <option value="associator">Plain background</option>
-            <option value="projector">Camera view</option>
-          </select>
-        </label>
-        {fingerprint && (
-          <div className="toggle" role="group" aria-label="Color mapping">
-            <button aria-pressed={usePersonal} onClick={() => setUsePersonal(true)}>Your colors</button>
-            <button aria-pressed={!usePersonal} onClick={() => setUsePersonal(false)}>Default colors</button>
+      <h1 className="visually-hidden">{fingerprint ? 'Music in your colors' : 'Music in default colors'}</h1>
+      <header className={'world-top chrome ' + (chromed ? '' : 'hidden')}>
+        <div className="world-brand">
+          <Icon name="print" />
+          <div>
+            <b>Color Fingerprint</b>
+            <span>The Living Musical World</span>
           </div>
-        )}
-        <button onClick={() => go(fingerprint ? 'results' : 'landing')}>Exit</button>
+        </div>
+        <div className="world-tools">
+          {document.fullscreenEnabled && (
+            <IconButton
+              name="fullscreen"
+              label="Toggle fullscreen"
+              onClick={() => {
+                void (
+                  document.fullscreenElement
+                    ? document.exitFullscreen()
+                    : document.documentElement.requestFullscreen()
+                ).catch(() => setStatus('Fullscreen is unavailable.'));
+              }}
+            />
+          )}
+          <IconButton
+            name="settings"
+            label="Settings"
+            aria-expanded={panel === 'Settings'}
+            onClick={() => togglePanel('Settings')}
+          />
+          <IconButton
+            name="scene"
+            label="Scene"
+            aria-expanded={panel === 'Scene'}
+            onClick={() => togglePanel('Scene')}
+          />
+          <IconButton name="close" label="Exit" onClick={() => go(fingerprint ? 'results' : 'landing')} />
+        </div>
+      </header>
+      {panel && (
+        <aside className="world-panel" aria-label={panel}>
+          <div className="panel-heading">
+            <h2 tabIndex={-1} ref={panelHeading}>
+              {panel}
+            </h2>
+            <IconButton name="close" label="Close panel" onClick={closePanel} />
+          </div>
+          {panel === 'Music library' && (
+            <MusicLibrary
+              source={source}
+              playing={playing}
+              file={fileName}
+              onSelect={(src) => void start(src)}
+              onUpload={() => fileInput.current?.click()}
+            />
+          )}
+          {panel === 'Scene' && (
+            <SceneSelector
+              view={view}
+              setView={setView}
+              style={style}
+              setStyle={setStyle}
+              reduced={prefs.reducedMotion}
+              webgl={webgl}
+            />
+          )}
+          {panel === 'Settings' && (
+            <VisualSettings
+              settings={settings}
+              update={(v) => {
+                const next = { ...settings, ...v };
+                setSettings(next);
+                save('forest', next);
+              }}
+              intensity={intensity}
+              setIntensity={(v) => {
+                setIntensity(v);
+                save('intensity', v);
+              }}
+              reduced={prefs.reducedMotion}
+              toggleReduced={() => setPrefs({ reducedMotion: !prefs.reducedMotion })}
+              stereo={stereo}
+              toggleStereo={() => {
+                setStereo(!stereo);
+                save('stereo', !stereo);
+              }}
+              personal={personal}
+              hasColors={!!fingerprint}
+              palette={setPersonal}
+              calibrate={() => {
+                startCalibration();
+                go('calibration');
+              }}
+            />
+          )}
+        </aside>
+      )}
+      <input
+        ref={fileInput}
+        hidden
+        type="file"
+        accept="audio/*,.mid,.midi"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void start('file', f);
+        }}
+      />
+      <div className={'world-bottom chrome ' + (chromed || status ? '' : 'hidden')}>
+        <div className="scene-caption">
+          <span>
+            {view === 'forest'
+              ? '幻音之森 · Enchanted Forest'
+              : view === 'projector'
+                ? 'Camera view'
+                : 'Plain background'}
+          </span>
+          <small>
+            {!webgl
+              ? 'Still artwork · WebGL unavailable'
+              : prefs.reducedMotion
+                ? 'Reduced motion · Soft glow'
+                : personal && fingerprint
+                  ? 'Personal colors'
+                  : 'Default colors'}
+          </small>
+        </div>
+        <div className="status">
+          <span role="status">{status}</span>
+          {!status && <span title={timeline.current ? "From the musical score" : "Estimated dominant pitch and closest calibrated timbre"}>{readout}</span>}
+          {showFps && ' · ' + fps + ' fps'}
+        </div>
+        <div className={'controls ' + (chromed ? '' : 'hidden')} role="group" aria-label="Music player">
+          <MusicPlayer
+            track={track}
+            title={track?.title ?? (source === 'mic' ? 'Microphone' : fileName || 'Local audio')}
+            artist={
+              track?.artist ??
+              (source === 'file' && fileNotes.current
+                ? 'Local MIDI · four-voice approximation'
+                : 'On this device')
+            }
+            playing={playing}
+            mic={source === 'mic'}
+            busy={busy}
+            position={position}
+            duration={duration}
+            volume={volume}
+            repeat={repeat}
+            shuffle={shuffle}
+            library={panel === 'Music library'}
+            toggle={() => void togglePlay()}
+            previous={() => next(-1)}
+            next={() => next(1)}
+            seek={(v) => {
+              seekSource(v);
+              discontinuity.current++;
+              setPosition(v);
+            }}
+            changeVolume={(v) => {
+              setVolume(v);
+              updateVolume(v);
+            }}
+            toggleRepeat={() => {
+              setRepeat(!repeat);
+              setRepeating(!repeat);
+            }}
+            toggleShuffle={() => setShuffle(!shuffle)}
+            openLibrary={() => togglePanel('Music library')}
+          />
+        </div>
       </div>
-      <span id="style-note" className="visually-hidden">
-        Fireworks burst on each note. Water drops send out ripples. Constellation places a star for each note at
-        its pitch height and joins the stars with thin lines, so the melody draws its own outline. Soft glow drifts
-        slowly.
-        {prefs.reducedMotion ? ' Only soft glow is available while reduced motion is on.' : ''}
-      </span>
-      <span id="stereo-note" className="visually-hidden">
-        With left/right on, a sound in the left speaker appears on the left of the screen, and a wide, spacious sound
-        spreads out. Mono sounds, like the microphone, stay spread across the whole screen.
-      </span>
-      <span id="view-note" className="visually-hidden">
-        Camera view shows your colors over your camera. The picture stays on this device and is never recorded.
-      </span>
     </div>
   );
 }

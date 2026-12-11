@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="224" height="200" viewBox="0 0 112 100">
+<defs>
+ <linearGradient id="silk" x2=".8" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#7fa398"/><stop offset=".42" stop-color="#cdf2d2"/><stop offset=".7" stop-color="#8ebcb3"/><stop offset="1" stop-color="#a58a5f"/></linearGradient>
+ <linearGradient id="lower" x2="1" y2="1"><stop stop-color="#e5dcb1"/><stop offset=".8" stop-color="#88aba9"/><stop offset="1" stop-color="#657c7b"/></linearGradient>
+</defs>
+<path d="M3 56C12 40 59 0 106 5C109 18 94 41 80 47Q75 55 65 56Q52 64 26 63Z" fill="url(#silk)" stroke="#485e56" stroke-width="2"/>
+<path d="M4 57Q43 43 77 54Q81 64 72 70Q69 77 62 78L52 92Q46 100 46 87Q35 93 32 86Q20 89 17 78Q7 79 4 57Z" fill="url(#lower)" stroke="#536d65" stroke-width="2"/>
+<g fill="none" stroke="#516a64" stroke-width="1" opacity=".75"><path d="M4 56Q40 38 105 6M9 54Q50 31 85 16M20 49Q56 35 95 29M7 56Q56 46 84 41M8 58Q46 53 67 52M7 59Q37 65 73 62M7 60Q36 71 66 72M8 61Q29 77 48 86M8 61Q20 78 32 84"/></g>
+<g fill="#f9edca" opacity=".92"><ellipse cx="95" cy="12" rx="4" ry="2" transform="rotate(-30 95 12)"/><circle cx="91" cy="21" r="2"/><circle cx="86" cy="30" r="2"/><circle cx="79" cy="38" r="1.7"/><circle cx="66" cy="64" r="2.6"/><circle cx="59" cy="70" r="2"/><circle cx="50" cy="77" r="1.7"/></g>
+<path d="M3 70Q-1 56 2 45Q5 42 6 48Q8 60 3 70Z" fill="#4d4a39"/><path d="M3 46Q7 30 15 28" stroke="#756e52" fill="none"/>
+</svg>

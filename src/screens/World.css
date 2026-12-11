@@ -1,0 +1,566 @@
+/* Forest artwork and player chrome are scoped away from the neutral calibration surround. */
+.landing.woodland {
+  min-height: 100svh;
+  background-color: #0a241e;
+  color: #f6f4e6;
+  background-image:
+    linear-gradient(90deg, rgba(4, 22, 18, 0.88), rgba(6, 26, 22, 0.45) 43%, rgba(6, 26, 22, 0.02) 72%),
+    linear-gradient(0deg, rgba(3, 17, 14, 0.8), transparent 25%), url('/scenes/forest/moonlit-clearing.jpg');
+  background-size: cover;
+  background-position: center;
+}
+.woodland .topbar,
+.woodland footer {
+  padding: clamp(1rem, 3vw, 2.6rem) clamp(1.3rem, 5vw, 5rem);
+}
+.woodland .topbar {
+  align-self: start;
+  align-items: center;
+}
+.woodland .wordmark,
+.world-brand b {
+  font-size: 0.8rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-weight: 650;
+}
+.woodland .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.woodland .wordmark svg {
+  width: 29px;
+  height: 29px;
+  color: #d5dfb6;
+}
+.woodland .topbar .link {
+  background: #10271ed6;
+  padding: 0.35rem 0.7rem;
+  border-radius: 1rem;
+}
+.woodland .topbar .link,
+.woodland footer .link {
+  color: #f2f0df;
+  font-size: 0.88rem;
+  text-underline-offset: 4px;
+}
+.woodland .hero {
+  align-self: center;
+  margin: clamp(2rem, 6vh, 6rem) 0;
+  max-width: 48rem;
+  padding: 0 clamp(1.3rem, 6vw, 6rem);
+}
+.woodland .hero .edition {
+  font-size: 0.77rem;
+  text-transform: uppercase;
+  letter-spacing: 0.19em;
+  color: #d8d8b5;
+  margin: 0 0 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.edition:before {
+  content: '';
+  width: 2.3rem;
+  height: 1px;
+  background: #cbc498;
+}
+.woodland .hero h1 {
+  font:
+    400 clamp(3.9rem, 7.9vw, 7.9rem) / 0.96 Georgia,
+    'Times New Roman',
+    serif;
+  letter-spacing: -0.059em;
+  text-shadow: none;
+  margin: 0 0 1.45rem;
+}
+.woodland .hero h1 em {
+  color: #d9deba;
+  font-weight: 400;
+}
+.woodland .hero p {
+  max-width: 29rem;
+  font-size: clamp(1rem, 1.55vw, 1.23rem);
+  line-height: 1.55;
+  color: #eeefe0;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin: 1.8rem 0 1rem;
+}
+.woodland .hero-actions button {
+  padding: 0.78rem 1.22rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 600;
+  border: 1px solid #aab39b;
+  background: rgba(10, 33, 27, 0.74);
+  color: #f4f1dc;
+}
+.woodland .hero-actions .primary {
+  background: #e4e6c7;
+  border-color: #e4e6c7;
+  color: #152921;
+}
+.woodland .hero .palette-explainer {
+  font-size: 0.82rem;
+  color: #d4dbcb;
+  max-width: 28rem;
+}
+.woodland footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  color: #d8ddcf;
+  font-size: 0.77rem;
+}
+.world {
+  background-color: #071a16;
+  color: #f8f7e9;
+}
+.world.in-forest {
+  background: #0b201a url('/scenes/forest/moonlit-clearing.jpg') center/cover no-repeat;
+}
+.world .chrome {
+  transition: opacity 0.65s;
+}
+.world .chrome.hidden,
+.world .controls.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.world .chrome:has(:focus-visible),
+.world .controls:has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+.world-top {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: clamp(14px, 3vw, 36px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: linear-gradient(#061911a1, transparent);
+  z-index: 3;
+}
+.world-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-shadow: 0 2px 8px #071a16;
+}
+.world-brand > svg {
+  width: 33px;
+  height: 38px;
+  color: #efe5bd;
+}
+.world-brand b,
+.world-brand span {
+  display: block;
+}
+.world-brand span {
+  font:
+    italic 1.04rem Georgia,
+    serif;
+  color: #eeeddf;
+}
+.world-tools,
+.world-panel,
+.world .controls {
+  background: rgba(12, 31, 25, 0.91);
+  border: 1px solid #a7bda348;
+  box-shadow: 0 10px 48px #00140c44;
+  backdrop-filter: blur(15px);
+}
+.world .icon-button {
+  padding: 0;
+  min-width: 40px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: #eeefdc;
+}
+.world .icon-button:hover,
+.world .icon-button[aria-expanded='true'] {
+  background: #d1ddbe28;
+}
+.world .icon-button[aria-pressed='true'] {
+  color: #e8daa1;
+  background: #c4d9aa24;
+}
+.world-tools {
+  display: flex;
+  padding: 3px;
+  border-radius: 30px;
+}
+.world-bottom {
+  position: absolute;
+  bottom: max(1.1rem, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(860px, calc(100% - 40px));
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 6px 14px;
+}
+.scene-caption,
+.world .status {
+  color: #fffdea;
+  text-shadow:
+    0 1px 5px #00170a,
+    0 0 12px #00170a;
+}
+.scene-caption {
+  justify-self: start;
+  padding: 6px 11px;
+  background: #0a2019ab;
+  border-radius: 7px;
+}
+.scene-caption span {
+  display: block;
+  font:
+    1.05rem Georgia,
+    serif;
+}
+.scene-caption small {
+  color: #e0e5ce;
+  font-size: 0.72rem;
+}
+.world .status {
+  position: static;
+  justify-self: end;
+  font-size: 0.76rem;
+  background: #0a2019ab;
+  border-radius: 7px;
+  padding: 4px 8px;
+}
+.world .controls {
+  position: static;
+  transform: none;
+  inset: auto;
+  grid-column: 1/-1;
+  width: 100%;
+  max-width: none;
+  border-radius: 19px;
+  padding: 12px 20px 8px;
+  display: grid;
+  grid-template-columns: minmax(145px, 1fr) auto minmax(125px, 1fr);
+  gap: 5px 12px;
+  align-items: center;
+}
+.track-identity,
+.mix-buttons,
+.transport-buttons,
+.library-sources button,
+.world .controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.track-identity {
+  min-width: 0;
+  gap: 0.65rem;
+}
+.track-identity strong,
+.track-identity small {
+  display: block;
+  line-height: 1.4;
+}
+.track-identity > div {
+  min-width: 0;
+}
+.track-identity strong {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.track-identity small {
+  font-size: 0.72rem;
+  color: #c6d3c2;
+}
+.album-art {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background:
+    linear-gradient(#09271c33, #09271c55),
+    url('/scenes/forest/moonlit-clearing.jpg') 78% center/cover;
+  color: #f4e8c2;
+}
+.world .play-disc {
+  background: #e2e6c8;
+  color: #16342a;
+  width: 46px;
+  height: 46px;
+}
+.world .play-disc:hover {
+  background: #f2f3d8;
+}
+.world .transport-buttons {
+  gap: 1px;
+  justify-self: center;
+}
+.mix-buttons {
+  justify-self: end;
+}
+.world .controls label.volume input {
+  width: clamp(40px, 5vw, 78px);
+}
+.world .controls label.playhead {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: 35px 1fr 35px;
+  gap: 0.55rem;
+  font-size: 0.68rem;
+  color: #cdd7c8;
+  font-variant-numeric: tabular-nums;
+}
+.world .playhead span:last-child {
+  text-align: right;
+}
+.world .controls label.playhead input {
+  width: 100%;
+  margin: 0;
+}
+.world input[type='range'] {
+  accent-color: #d4d9af;
+}
+.world-panel {
+  position: absolute;
+  z-index: 4;
+  right: clamp(12px, 3vw, 36px);
+  top: clamp(76px, 10vh, 114px);
+  width: min(365px, calc(100% - 24px));
+  border-radius: 18px;
+  padding: 20px;
+  max-height: calc(100dvh - 235px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: #edf0e1;
+}
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.panel-heading h2 {
+  font:
+    1.85rem Georgia,
+    serif;
+  margin: 0;
+}
+.world-panel button,
+.world-panel select {
+  font: inherit;
+  color: inherit;
+}
+.world-panel select {
+  max-width: 62%;
+  background: #19392d;
+  border: 1px solid #b9cba05e;
+  border-radius: 7px;
+  padding: 7px;
+}
+.setting-line,
+.setting-switch,
+.track-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid #dee8d11d;
+}
+.setting-line input[type='range'] {
+  width: 40%;
+}
+.world-panel .setting-switch {
+  width: 100%;
+  text-align: left;
+  border-radius: 0;
+  background: none;
+  border-width: 0 0 1px;
+}
+.world-panel .setting-switch span {
+  color: #d3ddb6;
+}
+.world-panel summary {
+  cursor: pointer;
+  padding: 0.7rem 0;
+}
+.world-panel .palette-pick,
+.library-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.85rem 0;
+}
+.world-panel .palette-pick button,
+.world-panel .setting-note button,
+.library-sources button {
+  background: #233e30;
+  border: 1px solid #889b7c;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.84rem;
+}
+.palette-pick button[aria-pressed='true'] {
+  outline: 2px solid #e1e2bf;
+}
+.track-row > button:first-child {
+  flex: 1;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0.2rem 0;
+  border-radius: 0;
+}
+.track-row strong,
+.track-row small {
+  display: block;
+}
+.track-row[data-current='true'] strong {
+  color: #dfd89d;
+}
+.world-panel small,
+.setting-note p,
+.world-panel .quiet {
+  color: #c6d3c2;
+  font-size: 0.8rem;
+}
+.setting-note p {
+  margin: 0.75rem 0;
+}
+@media (max-width: 650px) {
+  .landing.woodland {
+    background-position: 59% center;
+    background-image:
+      linear-gradient(0deg, #071d17ed 3%, #071d17bd 38%, #071d1730 73%, #071d1780),
+      url('/scenes/forest/moonlit-clearing.jpg');
+  }
+  .woodland .hero {
+    align-self: end;
+    margin: 5rem 0 2rem;
+  }
+  .woodland .hero h1 {
+    font-size: clamp(3.7rem, 14vw, 5.5rem);
+  }
+  .woodland .hero .edition {
+    margin-bottom: 1rem;
+  }
+  .woodland .topbar {
+    align-items: start;
+    gap: 5px;
+  }
+  .woodland .topbar > .row {
+    gap: 0.35rem;
+    justify-content: flex-end;
+  }
+  .woodland .topbar .link {
+    font-size: 0.76rem;
+    padding: 0.25rem;
+  }
+  .woodland .wordmark {
+    font-size: 0.65rem;
+    gap: 0.35rem;
+    white-space: nowrap;
+  }
+  .woodland footer {
+    align-items: flex-end;
+  }
+  .world-brand {
+    gap: 5px;
+  }
+  .world-brand > svg {
+    width: 23px;
+  }
+  .world-brand b {
+    font-size: 0.58rem;
+  }
+  .world-brand span {
+    font-size: 0.77rem;
+  }
+  .world-tools .icon-button {
+    min-width: 33px;
+    width: 33px;
+  }
+  .world-top {
+    padding: 12px;
+  }
+  .world-bottom {
+    width: calc(100% - 20px);
+    bottom: max(10px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+  .world .controls {
+    grid-template-columns: 1fr auto;
+    padding: 9px 12px 6px;
+    gap: 4px;
+  }
+  .world .track-identity {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .world .mix-buttons {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .world .transport-buttons {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .world .controls .volume input {
+    max-width: 48px;
+  }
+  .world-panel {
+    top: 68px;
+    max-height: calc(100dvh - 265px);
+  }
+  .world .status {
+    font-size: 0.64rem;
+    max-width: 165px;
+  }
+  .scene-caption span {
+    font-size: 0.85rem;
+  }
+  .scene-caption small {
+    font-size: 0.65rem;
+  }
+}
+@media (max-height: 520px) {
+  .world-panel {
+    inset: 8px 8px 8px auto;
+    max-height: none;
+  }
+  .world-top {
+    padding: 8px;
+  }
+  .scene-caption {
+    display: none;
+  }
+  .world .status {
+    grid-column: 1/-1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .world .chrome {
+    transition: none;
+  }
+}
