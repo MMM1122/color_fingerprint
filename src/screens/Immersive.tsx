@@ -593,13 +593,16 @@ function Visualizer() {
     };
   }, [view]);
 
+  const idle = useRef(0);
+  const wakeControls = useRef(() => {
+    setAwake(true);
+    clearTimeout(idle.current);
+    idle.current = window.setTimeout(() => setAwake(false), 3200);
+  });
+  // A newly loaded or finished track brings the controls back, so its player is reachable at once.
+  useEffect(() => wakeControls.current(), [busy, source, fileName]);
   useEffect(() => {
-    let timer = 0;
-    const wake = () => {
-      setAwake(true);
-      clearTimeout(timer);
-      timer = window.setTimeout(() => setAwake(false), 3200);
-    };
+    const wake = wakeControls.current;
     const key = (e: KeyboardEvent) => {
       wake();
       if (e.key === 'Escape') {
@@ -613,14 +616,15 @@ function Visualizer() {
     window.addEventListener('pointerdown', wake);
     window.addEventListener('focusin', wake);
     return () => {
-      clearTimeout(timer);
+      clearTimeout(idle.current);
       window.removeEventListener('keydown', key);
       window.removeEventListener('pointermove', wake);
       window.removeEventListener('pointerdown', wake);
       window.removeEventListener('focusin', wake);
     };
   }, [go]);
-  const chromed = awake || panel !== null;
+  // Controls only fade while music plays; paused or loading, the player stays visible.
+  const chromed = awake || panel !== null || !playing || busy;
   return (
     <div
       className={'immersive world ' + (view === 'forest' ? 'in-forest' : '')}
