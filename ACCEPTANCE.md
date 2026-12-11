@@ -1,5 +1,18 @@
 # Acceptance checklist
 
+## Living Musical World
+
+Verified December 10, 2026 on the feature branch. The production build and 68 unit tests passed. All 13 browser tests passed, including calibration with reload and retest, optional accounts and synchronization against mock Supabase, camera/microphone track cleanup, and the new listening flows. The separate database check passed all 14 row-level security and account-isolation assertions.
+
+- **Music and color.** The browser played the default CMJ recording, paused, sought and resumed from the new position, switched to a credited Scott Buckley track, filtered locally saved favorites, and played a local MIDI chord through a repeat boundary. Unit tests compare simultaneous note colors against the personal mapper and check note releases and seek reconstruction.
+- **Forest and controls.** Desktop and mobile-width browser runs initialized the woodland and released GPU textures on exit. They checked responsive player bounds, independent scene and effect controls, reduced-motion override behavior, and playback with WebGL unavailable. Simulations exercise bounded flight, deer gait transitions and leap spacing, pooled flowers, silence, and saturated-red/brightness limiting.
+- **Performance.** Headless Chrome 158 on arm64 macOS 13.1, one Playwright worker, native graphics enabled. With CMJ playing and automatic quality, six observations 1.25 seconds apart after seeking each read 60 fps at 1366 × 800, and 60 fps at 390 × 844. These are short, warmed-up measurements. The mobile viewport shares the desktop GPU. Software rendering was substantially slower during development.
+- **Remaining checks.** Physical iOS/Android devices, Firefox, Safari and longer thermal runs need field testing. The flash limits use a simulation of generated light. They do not measure every displayed pixel. The camera can contain real-world light changes.
+
+[Desktop forest](docs/screenshots/desktop-forest.jpg) · [Mobile forest](docs/screenshots/mobile-forest.jpg) · [Desktop landing](docs/screenshots/desktop-landing.jpg) · [Mobile landing](docs/screenshots/mobile-landing.jpg)
+
+## Earlier release validation
+
 Checked Oct 29, 2026 in a cloud Linux container (headless Chromium, software WebGL, fake mic and camera).
 ✅ = verified by an automated test or audit · ⚠️ = needs a check on real hardware or browsers · ⛔ = not built, by design.
 

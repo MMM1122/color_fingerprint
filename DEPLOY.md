@@ -4,6 +4,20 @@ About 20 minutes, all in your browser. Both services are free for this size of p
 You'll end up with a public address (this project uses `https://color-fingerprint.fun`) where anyone
 can create an account. Every push to `main` on GitHub redeploys the site automatically.
 
+## Updating the existing website
+
+The existing Vercel project is `yvette5/color-fingerprint`. Its production domains include `color-fingerprint.fun` and `www.color-fingerprint.fun`. It already has the Supabase production configuration.
+
+For an owner-approved release from a feature branch, run the project checks, commit and push the branch, then deploy a clean copy of that commit. These commands stage a production build and promote that specific build to the configured domains:
+
+```sh
+npx vercel deploy --project color-fingerprint --scope yvette5 --prod --skip-domain
+npx vercel promote <ready-deployment-url> --scope yvette5
+npx vercel inspect https://color-fingerprint.fun --scope yvette5
+```
+
+Open the public domain and verify the forest landing page, sign-in entry, default CMJ playback, seeking, and a second credited recording. The normal Git integration also publishes pushes to `main`. A later production build from an older source revision can replace a manually promoted feature release.
+
 ## 1. Create the Supabase project
 
 1. Go to <https://supabase.com>, sign up (GitHub sign-in is easiest), then **New project**.
