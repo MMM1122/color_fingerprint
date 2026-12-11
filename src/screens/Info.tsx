@@ -70,6 +70,7 @@ export function About() {
           Music: <span lang="zh">“氤氲之森”</span> (Yinyun Zhi Sen) by CMJ, used with permission.
         </p>
         <p>“Childhood”, “Growing Up”, “Wonderful” and “Aurora” by Scott Buckley accompany the interactive artwork. Each recording is released under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <a href="https://www.scottbuckley.com.au/library/">www.scottbuckley.com.au</a></p>
+        <p>“All The Tea In China” by Shane Ivers accompanies Echoes of Ink. <a href="https://www.silvermansound.com/free-music/all-the-tea-in-china">Artist and recording</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
         <h2 style={{ fontSize: 'var(--t-lg)' }}>Research</h2>
         <ul style={{ maxWidth: 'var(--measure)' }}>
           <li>Eagleman, Kagan, Nelson, Sagaram and Sarma (2007). A standardized test battery for the study of synesthesia. Journal of Neuroscience Methods.</li>

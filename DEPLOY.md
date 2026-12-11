@@ -4,6 +4,16 @@ About 20 minutes, all in your browser. Both services are free for this size of p
 You'll end up with a public address (this project uses `https://color-fingerprint.fun`) where anyone
 can create an account. Every push to `main` on GitHub redeploys the site automatically.
 
+## Preview the Musical Multiverse
+
+Use `feature/musical-multiverse` in the existing Vercel project. Vite builds the static site into `dist`. For local verification run `npm ci`, `npm test`, `npm run build` and `npm run e2e` with Chromium installed. To use a local installation of Chrome, set `PLAYWRIGHT_CHANNEL=chrome`. If the project’s Git integration has already built a preview for the feature commit, open that deployment. To publish a preview of a clean checkout using the existing Vercel account:
+
+```sh
+npx vercel deploy --project color-fingerprint --scope yvette5
+```
+
+Check the commit and preview URL in Vercel. Play a recording, switch from Forest to Ocean, export a finished Garden or Ink composition, and check the phone layout. The project owner approves merging or promoting the feature to the production domains separately.
+
 ## Updating the existing website
 
 The existing Vercel project is `yvette5/color-fingerprint`. Its production domains include `color-fingerprint.fun` and `www.color-fingerprint.fun`. It already has the Supabase production configuration.

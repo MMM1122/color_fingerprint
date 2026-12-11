@@ -10,15 +10,15 @@ import { renderTone } from './synth';
 
 /** Tracks generated in code (rendered in a Web Worker). */
 export type GeneratedTrackId = 'rain' | 'bloom' | 'voices';
-export type FileTrackId = 'yinyun' | 'childhood' | 'growing-up' | 'wonderful' | 'aurora';
+export type FileTrackId = 'yinyun' | 'childhood' | 'growing-up' | 'wonderful' | 'aurora' | 'tea';
 export type TrackId = GeneratedTrackId | FileTrackId;
 export const DEFAULT_TRACK = 'yinyun' as const;
-export const COLLECTIONS = ['Forest Waltz', 'Butterfly Dreams', 'Moonlight', 'Rain and Soul', 'Aurora', 'Experimental Audio'] as const;
+export const COLLECTIONS = ['Forest Waltz', 'Butterfly Dreams', 'Moonlight', 'Rain and Soul', 'Aurora', 'Ink and Strings', 'Experimental Audio'] as const;
 export type Collection = typeof COLLECTIONS[number];
 type BaseTrack = { title: string; artist: string; description: string; collection: Collection; duration: number; lang?: string };
 export type Recording = BaseTrack & { id: FileTrackId; file: string; gain: number; source?: string };
 export type TrackInfo = Recording | (BaseTrack & { id: GeneratedTrackId });
-function buckley(id: Exclude<FileTrackId, 'yinyun'>, title: string, collection: Collection, description: string, duration: number, gain: number): Recording {
+function buckley(id: Exclude<FileTrackId, 'yinyun' | 'tea'>, title: string, collection: Collection, description: string, duration: number, gain: number): Recording {
   return {id, title, collection, description, duration, gain, artist: 'Scott Buckley',
     file: 'tracks/' + id + '.mp3', source: 'https://www.scottbuckley.com.au/library/' + id + '/'};
 }
@@ -32,6 +32,7 @@ export const TRACKS: TrackInfo[] = [
   buckley('growing-up', 'Growing Up', 'Moonlight', 'A reflective piano solo in triplets', 115.2, .96902),
   buckley('wonderful', 'Wonderful', 'Rain and Soul', 'A buoyant groove for organ, vibes, bass and drums', 133.65, .61359),
   buckley('aurora', 'Aurora', 'Aurora', 'Warm synths and swelling orchestral strings', 498.77, .72468),
+  {id:'tea', title:'All The Tea In China',artist:'Shane Ivers',collection:'Ink and Strings',description:'Guzheng, flute and erhu',duration:160.17,file:'tracks/all-the-tea-in-china.mp3',gain:.44575,source:'https://www.silvermansound.com/free-music/all-the-tea-in-china'},
   ...(['rain','bloom','voices'] as const).map((id, i) => ({
     id, title: ['Rain on the keys','Slow bloom','Four voices'][i], artist: 'Color Fingerprint',
     description: 'A synthesized sound–color study', collection: 'Experimental Audio' as const,

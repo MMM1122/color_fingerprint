@@ -82,6 +82,7 @@ describe('musical transport and color', () => {
       'growing-up': 0.918449,
       wonderful: 0.952164,
       aurora: 0.886105,
+      tea: 1,
     };
     for (const t of TRACKS.filter(isRecording)) {
       expect(t.gain * peaks[t.id]).toBeLessThanOrEqual(0.89001);

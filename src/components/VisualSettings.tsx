@@ -1,7 +1,7 @@
-import { type ForestSettings } from '../visuals/forest';
+import { type WorldSettings } from '../visuals/worlds/types';
 type Props = {
-  settings: ForestSettings;
-  update(v: Partial<ForestSettings>): void;
+  settings: WorldSettings;
+  update(v: Partial<WorldSettings>): void;
   intensity: number;
   setIntensity(v: number): void;
   reduced: boolean;
@@ -79,10 +79,18 @@ export default function VisualSettings(p: Props) {
           </label>
         ))}
         <label className="setting-line">
+          Show audio analysis
+          <input
+            type="checkbox"
+            checked={p.settings.diagnostics}
+            onChange={(e) => p.update({ diagnostics: e.target.checked })}
+          />
+        </label>
+        <label className="setting-line">
           Rendering quality
           <select
             value={p.settings.quality}
-            onChange={(e) => p.update({ quality: e.target.value as ForestSettings['quality'] })}
+            onChange={(e) => p.update({ quality: e.target.value as WorldSettings['quality'] })}
           >
             <option value="auto">Automatic</option>
             <option value="low">Low</option>

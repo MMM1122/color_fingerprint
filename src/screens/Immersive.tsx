@@ -32,8 +32,16 @@ import { LiveMapper, referencesFromBuffers, renderStimulus } from '../audio/pipe
 import { topTimbre, type TimbreReferences } from '../audio/timbreMatch';
 import { DEFAULT_TRACK, TRACKS, isRecording, type TrackId } from '../audio/tracks';
 import { makeDefaultMap, makePersonalMap } from '../mapping/personalMap';
-import { ParticleField, type FieldInput, type VisualStyle } from '../visuals/particles';
-import { forestDefaults, type Environment, type ForestSettings } from '../visuals/forest';
+import { ParticleField, type FieldInput } from '../visuals/particles';
+import {
+  worldDefaults,
+  type Effect,
+  type Environment,
+  type WorldSettings,
+  type WorldNote,
+} from '../visuals/worlds/types';
+import { artistic, worlds, worldName } from '../visuals/worlds/registry';
+import { HeardNotes, mappedNote, scoreHistory } from '../visuals/worlds/shared/events';
 import { AssociatorScene } from '../visuals/scene';
 import MusicPlayer from '../components/MusicPlayer';
 import MusicLibrary from '../components/MusicLibrary';
@@ -126,14 +134,15 @@ function Visualizer() {
   const [panel, setPanel] = useState<Panel>(null);
   const [awake, setAwake] = useState(true);
   const [view, setView] = useState<Environment>('forest');
-  const [style, setStyle] = useState<VisualStyle>('forest-bloom');
+  const [style, setStyle] = useState<Effect>('auto');
   const [personal, setPersonal] = useState(true);
   const [stereo, setStereo] = useState(() => load<boolean>('stereo') ?? true);
   const [intensity, setIntensity] = useState(() => load<number>('intensity') ?? 0.8);
-  const [settings, setSettings] = useState<ForestSettings>(() => ({
-    ...forestDefaults,
-    ...load<ForestSettings>('forest'),
+  const [settings, setSettings] = useState<WorldSettings>(() => ({
+    ...worldDefaults,
+    ...load<WorldSettings>('forest'),
   }));
+  const clearedAt = useRef<Partial<Record<Environment, number>>>({});
   const [webgl, setWebgl] = useState(true);
   const [fps, setFps] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -177,6 +186,27 @@ function Visualizer() {
   };
   const track = catalog(source);
 
+  function updateSettings(change: Partial<WorldSettings>) {
+    setSettings((prev) => {
+      const value = { ...prev, ...change };
+      save('forest', value);
+      return value;
+    });
+  }
+  async function capture() {
+    try {
+      const blob = await scene.current!.capture(view);
+      const url = URL.createObjectURL(blob),
+        a = document.createElement('a');
+      a.href = url;
+      a.download = 'color-fingerprint-' + view + '.png';
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setStatus('Artwork saved as PNG.');
+    } catch (err) {
+      setStatus((err as Error).message);
+    }
+  }
   function closePanel() {
     setPanel(null);
     opener.current?.focus();
@@ -207,6 +237,7 @@ function Visualizer() {
   }
   async function start(src: Source, upload?: File) {
     const ticket = ++generation.current;
+    clearedAt.current = {};
     loadJob.current?.abort();
     timeline.current = null;
     discontinuity.current++;
@@ -218,7 +249,13 @@ function Visualizer() {
     sourceRef.current = src;
     setSource(src);
     const finished = () => {
-      if (ticket === generation.current) next(1);
+      if (ticket !== generation.current) return;
+      const cfg = latest.current;
+      if (cfg.view === 'ink' || cfg.view === 'cosmos' || (cfg.view === 'garden' && cfg.settings.memory)) {
+        setPlaying(false);
+        setPosition(playbackDuration());
+        setStatus('Your finished artwork is ready.');
+      } else next(1);
     };
     try {
       if (src === 'mic') {
@@ -337,6 +374,8 @@ function Visualizer() {
         intensity: latest.current.intensity,
         aspect: 1,
       });
+      const heard = new HeardNotes();
+      let previousClock = 0;
       let last = performance.now(),
         windowStart = last,
         lastUI = 0,
@@ -375,28 +414,38 @@ function Visualizer() {
         };
         if (scene.current) {
           field.setReducedMotion(cfg.reduced);
-          field.opts.style = cfg.style;
+          const native = cfg.style === 'auto' || cfg.reduced;
+          const dedicated = artistic(cfg.view) && cfg.view !== 'forest' && native;
+          field.opts.style =
+            cfg.style === 'auto' ? (cfg.view === 'forest' ? 'forest-bloom' : 'glow') : cfg.style;
           field.opts.aspect = scene.current.aspect;
           field.opts.intensity = cfg.intensity;
           const score = timeline.current;
+          const clock = playbackPosition(),
+            playingNow = isPlaying();
+          if (clock + 0.05 < previousClock && seen === discontinuity.current) discontinuity.current++;
+          previousClock = clock;
           if (seen !== discontinuity.current) {
             field.clearEffects();
+            heard.clear();
+            clearedAt.current = {};
             score?.reset();
             seen = discontinuity.current;
             lastSustain = 0;
           }
           let notes: FieldInput[] | undefined;
+          let worldNotes: WorldNote[] = [];
           if (score) {
             notes = [];
             if (isPlaying()) {
-              const clock = playbackPosition();
               const batch = score.advance(clock);
               if (batch.rebuilt) {
                 field.clearEffects();
                 lastSustain = clock;
               }
+              worldNotes = batch.on.map((n) => mappedNote(n, mapper.map, cfg.stereo));
               notes = batch.on.map((n) => noteInput(n, mapper.map, cfg.stereo));
-              if (cfg.style === 'forest-bloom' && !cfg.reduced && clock - lastSustain > 0.72) {
+              if (field.opts.style === 'forest-bloom' && !cfg.reduced && clock - lastSustain > 0.72) {
                 for (const n of score.active.values())
                   if (n.timbre === 'strings' && clock - n.startTime > 0.7)
                     notes.push({
@@ -416,11 +465,39 @@ function Visualizer() {
               else input.silent = true;
             }
           }
-          scene.current.updateWorld(cfg.view, field, input, dt, cfg.settings);
-          field.update(input, dt, now / 1000, notes);
+          if (!score) worldNotes = heard.detect(input, clock, generation.current);
+          const cutoff = clearedAt.current[cfg.view] ?? -1;
+          scene.current.updateWorld(cfg.view, {
+            position: clock,
+            playing: playingNow,
+            dt,
+            input,
+            field,
+            notes: worldNotes.filter((n) => n.time > cutoff),
+            held: score
+              ? Array.from(score.active.values(), (n) => mappedNote(n, mapper.map, cfg.stereo))
+              : [],
+            history: () =>
+              (score
+                ? scoreHistory(score.notes, clock, mapper.map, cfg.stereo)
+                : heard.history.slice()
+              ).filter((n) => n.time > cutoff),
+            generation: generation.current,
+            revision: discontinuity.current,
+            native,
+            settings: cfg.settings,
+            reduced: cfg.reduced,
+            intensity: cfg.intensity,
+            aspect: scene.current.aspect,
+            width: canvas.current!.clientWidth,
+            budget: field.opts.budget ?? 1,
+          });
+          field.update(input, dt, now / 1000, dedicated ? [] : notes);
           scene.current.render(field, now / 1000, cfg.reduced);
         }
         if (now - lastUI >= 250) {
+          if (scene.current?.worlds.failed)
+            setStatus('The landscape could not load. Select another world, then try again.');
           setPosition(playbackPosition());
           setDuration(playbackDuration());
           const side = input.space ? sideWord(input.space.pan) : null;
@@ -545,7 +622,19 @@ function Visualizer() {
   }, [go]);
   const chromed = awake || panel !== null;
   return (
-    <div className={'immersive world ' + (view === 'forest' ? 'in-forest' : '')} data-environment={view}>
+    <div
+      className={'immersive world ' + (view === 'forest' ? 'in-forest' : '')}
+      data-environment={view}
+      style={
+        !webgl && artistic(view)
+          ? {
+              backgroundImage: 'url(' + worlds[view].backdrop + ')',
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+            }
+          : undefined
+      }
+    >
       <canvas
         ref={canvas}
         role="img"
@@ -558,7 +647,7 @@ function Visualizer() {
           <Icon name="print" />
           <div>
             <b>Color Fingerprint</b>
-            <span>The Living Musical World</span>
+            <span>The Musical Multiverse</span>
           </div>
         </div>
         <div className="world-tools">
@@ -600,6 +689,7 @@ function Visualizer() {
           </div>
           {panel === 'Music library' && (
             <MusicLibrary
+              view={view}
               source={source}
               playing={playing}
               file={fileName}
@@ -610,7 +700,26 @@ function Visualizer() {
           {panel === 'Scene' && (
             <SceneSelector
               view={view}
-              setView={setView}
+              setView={(v) => {
+                setStatus('');
+                setView(v);
+              }}
+              settings={settings}
+              update={updateSettings}
+              capture={() => void capture()}
+              canReplay={source !== 'mic' && duration > 0}
+              clear={() => {
+                clearedAt.current[view] = playbackPosition();
+                if (scene.current?.worlds.active?.id === view) scene.current.worlds.active.reset();
+                setStatus('Artwork cleared.');
+              }}
+              replay={() => {
+                seekSource(0);
+                discontinuity.current++;
+                setPosition(0);
+                setStatus('');
+                if (!isPlaying()) void togglePlay();
+              }}
               style={style}
               setStyle={setStyle}
               reduced={prefs.reducedMotion}
@@ -620,11 +729,7 @@ function Visualizer() {
           {panel === 'Settings' && (
             <VisualSettings
               settings={settings}
-              update={(v) => {
-                const next = { ...settings, ...v };
-                setSettings(next);
-                save('forest', next);
-              }}
+              update={updateSettings}
               intensity={intensity}
               setIntensity={(v) => {
                 setIntensity(v);
@@ -661,13 +766,7 @@ function Visualizer() {
       />
       <div className={'world-bottom chrome ' + (chromed || status ? '' : 'hidden')}>
         <div className="scene-caption">
-          <span>
-            {view === 'forest'
-              ? '幻音之森 · Enchanted Forest'
-              : view === 'projector'
-                ? 'Camera view'
-                : 'Plain background'}
-          </span>
+          <span>{worldName(view)}</span>
           <small>
             {!webgl
               ? 'Still artwork · WebGL unavailable'
@@ -680,7 +779,18 @@ function Visualizer() {
         </div>
         <div className="status">
           <span role="status">{status}</span>
-          {!status && <span title={timeline.current ? "From the musical score" : "Estimated dominant pitch and closest calibrated timbre"}>{readout}</span>}
+          {!status && (
+            <span
+              hidden={!showFps && !settings.diagnostics}
+              title={
+                timeline.current
+                  ? 'From the musical score'
+                  : 'Estimated dominant pitch and closest calibrated timbre'
+              }
+            >
+              {readout}
+            </span>
+          )}
           {showFps && ' · ' + fps + ' fps'}
         </div>
         <div className={'controls ' + (chromed ? '' : 'hidden')} role="group" aria-label="Music player">

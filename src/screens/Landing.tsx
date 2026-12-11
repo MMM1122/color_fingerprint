@@ -16,13 +16,13 @@ export default function Landing() {
         </button>
       </TopBar>
       <div className="hero">
-        <p className="edition">The Living Musical World</p>
+        <p className="edition">The Musical Multiverse</p>
         <h1>
           What color is
           <br />
           <em>your music?</em>
         </h1>
-        <p>Step into a moonlit forest. Every melody stirs its wings, and every note blooms in color.</p>
+        <p>Listen beneath the waves, among the stars, or in a garden grown from your melody.</p>
         <div className="hero-actions">
           <button
             className="primary"

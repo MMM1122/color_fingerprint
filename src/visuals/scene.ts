@@ -8,8 +8,9 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SPARK_CAPACITY, STREAK_SECONDS, type ParticleField } from './particles';
-import { Forest, type Environment, type ForestSettings } from './forest';
-import type { FieldInput } from './particles';
+import { WorldManager } from './worlds/WorldManager';
+import { artistic, worlds } from './worlds/registry';
+import type { Environment, WorldSettings, WorldFrame } from './worlds/types';
 import { RIPPLES } from './shapes';
 import { CONSTELLATION } from './constellation';
 
@@ -221,23 +222,53 @@ export class AssociatorScene {
   private lineAttr: THREE.InstancedBufferAttribute;
   private lineA: THREE.InstancedBufferAttribute;
   private lineB: THREE.InstancedBufferAttribute;
-  private forest: Forest | null = null;
+  readonly worlds = new WorldManager(this.scene, id => artistic(id) ? worlds[id].create : undefined);
+  private dissolve = new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.MeshBasicMaterial({
+    transparent:true,depthTest:false,depthWrite:false,toneMapped:false
+  }));
+  private frozenLight = { luminance:0, red:0 };
+  private lastRed=0;
+  private displayed: Environment='associator';
   private budget = 1;
   private currentRatio = 0;
   aspect = 1;
 
-  updateWorld(view: Environment, field: ParticleField, input: FieldInput, dt: number, settings: ForestSettings) {
-    if (view === 'forest' && !this.forest) {
-      this.forest = new Forest();
-      this.scene.add(this.forest.group);
+  updateWorld(view: Environment, f: WorldFrame) {
+    this.worlds.select(view);
+    this.worlds.update(f);
+    const mat=this.dissolve.material;
+    if (this.dissolve.visible) {
+      mat.opacity=Math.max(0,mat.opacity-f.dt/(f.reduced?2.7:1.9));
+      this.dissolve.scale.x=this.aspect;
+      if(mat.opacity===0){this.dissolve.visible=false; mat.map?.dispose();mat.map=null;}
     }
-    if (this.forest) {
-      this.forest.group.visible = view === 'forest';
-      if (this.forest.group.visible) this.forest.step(field, input, dt, settings, this.canvas.clientWidth, this.budget);
-    }
+    const blend=this.dissolve.visible?mat.opacity:0, light=this.worlds.active?.light;
+    f.field.worldLight.luminance=(light?.luminance??0)*(1-blend)+this.frozenLight.luminance*blend;
+    f.field.worldLight.red=(light?.red??0)*(1-blend)+this.frozenLight.red*blend;
   }
 
-  adapt(fps: number, quality: ForestSettings['quality']) {
+  async capture(view:Environment):Promise<Blob> {
+    if(!artistic(view) || this.video || this.worlds.active?.id!==view || this.dissolve.visible)
+      throw new Error('Wait for the world to finish appearing.');
+    this.composer.render();
+    return new Promise((resolve,reject)=>this.canvas.toBlob(b=>b?resolve(b):reject(new Error('Image export unavailable.')),'image/png'));
+  }
+
+  private freezeFrame(field:ParticleField) {
+    const mat=this.dissolve.material;
+    mat.map?.dispose(); mat.map=null;
+    // Never copy a camera frame into either the transition texture or a download.
+    if (this.displayed!=='projector' && !this.video) {
+      const still=document.createElement('canvas');
+      still.width=Math.min(1024,this.canvas.width);still.height=Math.max(1,Math.round(still.width/this.aspect));
+      still.getContext('2d')!.drawImage(this.canvas,0,0,still.width,still.height);
+      mat.map=new THREE.CanvasTexture(still);mat.map.colorSpace=THREE.SRGBColorSpace;mat.color.set(0xffffff);
+    } else mat.color.set(0x162321);
+    mat.needsUpdate=true;mat.opacity=1;this.dissolve.visible=true;this.dissolve.scale.x=this.aspect;
+    this.frozenLight={luminance:field.shownLuminance,red:this.lastRed};
+  }
+
+  adapt(fps: number, quality: WorldSettings['quality']) {
     this.budget = quality === 'low' ? .45 : quality === 'high' ? 1 :
       Math.max(.42, Math.min(1, this.budget + (fps < 28 ? -.18 : fps > 53 ? .035 : 0)));
     const ratio = Math.min(1.5, window.devicePixelRatio) * Math.round(this.budget * 5) / 5;
@@ -357,6 +388,7 @@ export class AssociatorScene {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.7, 0.18);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.dissolve.renderOrder=100;this.dissolve.visible=false;this.scene.add(this.dissolve);
     this.resize();
   }
 
@@ -508,12 +540,22 @@ export class AssociatorScene {
     const [r, gg, b] = field.background;
     this.renderer.setClearColor(new THREE.Color(toLinear(r), toLinear(gg), toLinear(b)), 1);
     // Keep the painted landscape independent of the audio-reactive bloom exposure.
-    this.bloom.enabled = !this.forest?.group.visible && this.budget > .6;
+    this.bloom.enabled = !this.worlds.active && !this.dissolve.visible && this.budget > .6;
+    this.worlds.active?.expose?.(field.exposure);
     this.composer.render();
+    this.lastRed=field.worldLight.red*field.exposure;
+    this.canvas.dataset.world=this.worlds.active?.id ?? this.displayed;
+    this.canvas.dataset.transition=String(this.dissolve.visible);
+    this.canvas.dataset.marks=String(this.worlds.active?.group.userData.marks??0);
+    this.canvas.dataset.worldFailed=String(this.worlds.failed);
+    this.worlds.commit(()=>{
+      this.freezeFrame(field);field.clearEffects();
+      this.displayed=this.worlds.requested??'associator';
+    });
   }
 
   dispose() {
-    this.forest?.dispose();
+    this.worlds.dispose();this.dissolve.geometry.dispose();this.dissolve.material.map?.dispose();this.dissolve.material.dispose();
     this.setVideo(null);
     this.sparkGeometry.dispose();
     this.sparkMaterial.dispose();

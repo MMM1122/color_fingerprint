@@ -331,6 +331,7 @@ export function playSource(decoded: Tone.ToneAudioBuffer, loop = true, ended?: (
 }
 
 export function playbackPosition() {
+  if (micStream) return audioContext().currentTime-micStartedAt;
   return recorded?.el.currentTime ?? clock?.position(audioContext().currentTime, repeating) ?? 0;
 }
 export function playbackDuration() {
@@ -376,6 +377,7 @@ export function isPlaying(): boolean {
 /* Microphone (Phase 2)                                                */
 /* ------------------------------------------------------------------ */
 
+let micStartedAt=0;
 let micStream: MediaStream | null = null;
 let micNode: MediaStreamAudioSourceNode | null = null;
 /** Bumped by every stop, so a permission prompt that resolves late can't turn the mic back on. */
@@ -399,6 +401,7 @@ export async function startMic(): Promise<void> {
     throw new Error('Microphone was turned off before it started.');
   }
   micStream = stream;
+  micStartedAt=audioContext().currentTime;
   micNode = audioContext().createMediaStreamSource(stream);
   micNode.connect(analyser);
   micNode.connect(stereoIn);

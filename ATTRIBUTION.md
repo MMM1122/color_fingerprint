@@ -26,7 +26,13 @@ The following original MP3 downloads by **Scott Buckley** accompany the synchron
 | [Wonderful](https://www.scottbuckley.com.au/library/wonderful/) | Rain and Soul | Bright, relaxed keyboard groove | `public/tracks/wonderful.mp3` | 2:13 |
 | [Aurora](https://www.scottbuckley.com.au/library/aurora/) | Aurora | Expansive ambient strings and synths | `public/tracks/aurora.mp3` | 8:18 |
 
+### Echoes of Ink
+
+“All The Tea In China” © 2016 Shane Ivers, Silverman Sound Studios, accompanies the interactive art under CC BY 4.0. The shipped stereo MP3 is the artist's original download. The player applies a gain of 0.44575. A 44.1 kHz browser decode measured 160.17 seconds, a peak of 1.0 and a mono-mid integrated loudness of −15.98 LUFS before gain. [Artist and official recording](https://www.silvermansound.com/free-music/all-the-tea-in-china) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
 ## Visual artwork
+
+The four landscape plates in `public/scenes/multiverse` were generated specifically for Color Fingerprint using OpenAI image generation. Each distributed JPEG has a smaller gallery preview. The underwater plate depicts kelp and a coral-lined seafloor. The cosmos plate depicts a lavender reflection nebula. The ink plate depicts a shanshui river landscape on rice paper. The garden plate depicts a mossy clearing at dawn. Jellyfish, fish, whale, planets, stars, pigment, cranes, bamboo and flowering plants are drawn and animated by original project code.
 
 The clearing (`public/scenes/forest/moonlit-clearing.jpg`) and fawn (`public/sprites/deer/fawn.png`) were generated specifically for this project with the built-in OpenAI image generation tool. The application distributes compressed versions. The fawn's leg, head and ear deformation is original project code. The hand-authored vector wing (`public/sprites/butterflies/wing.svg`), visual effects and controls were created for this repository. No third-party stock illustration or animation pack was used.
 

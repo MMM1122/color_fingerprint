@@ -4,15 +4,18 @@ import { load, save } from '../storage/local';
 import { Icon, IconButton } from './Icons';
 export const timeLabel = (s: number) =>
   Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+import { artistic, worlds } from '../visuals/worlds/registry';
+import type { Environment } from '../visuals/worlds/types';
 type Props = {
+  view: Environment;
   source: string;
   playing: boolean;
   onSelect(id: TrackId | 'mic' | 'file'): void;
   onUpload(): void;
   file: string | null;
 };
-export default function MusicLibrary({ source, playing, onSelect, onUpload, file }: Props) {
-  const [filter, setFilter] = useState<Collection | 'Favorites' | 'All'>('All');
+export default function MusicLibrary({ source, playing, onSelect, onUpload, file, view }: Props) {
+  const [filter, setFilter] = useState<Collection | 'Favorites' | 'All' | 'World picks'>('All');
   const [favorites, setFavorites] = useState<TrackId[]>(() => {
     const stored = load<TrackId[]>('favoriteTracks');
     return Array.isArray(stored) ? stored : [];
@@ -23,15 +26,20 @@ export default function MusicLibrary({ source, playing, onSelect, onUpload, file
     setFavorites(next);
   }
   const tracks = TRACKS.filter(
-    (t) => filter === 'All' || (filter === 'Favorites' ? favorites.includes(t.id) : t.collection === filter),
+    (t) =>
+      (filter === 'World picks' && artistic(view) && worlds[view].picks.includes(t.id)) ||
+      filter === 'All' ||
+      (filter === 'Favorites' ? favorites.includes(t.id) : t.collection === filter),
   );
   return (
     <>
       <label className="setting-line">
         Collection
         <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
-          {['All', 'Favorites', ...COLLECTIONS].map((c) => (
-            <option key={c}>{c}</option>
+          {['All', ...(artistic(view) ? ['World picks'] : []), 'Favorites', ...COLLECTIONS].map((c) => (
+            <option key={c} value={c}>
+              {c === 'World picks' && artistic(view) ? worlds[view].name + ' picks' : c}
+            </option>
           ))}
         </select>
       </label>

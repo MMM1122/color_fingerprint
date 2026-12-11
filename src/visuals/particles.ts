@@ -137,6 +137,7 @@ export class Sparks {
 }
 
 export class ParticleField {
+  readonly worldLight={luminance:0,red:0};
   readonly particles: Particle[] = Array.from({ length: CAPACITY }, () => ({
     active: false, x: 0, y: 0, vx: 0, vy: 0, size: 0, rgb: [0, 0, 0], lum: 0, red: 0,
     age: 0, life: 1, fadeIn: 0.3, peak: 0, grain: 0, alpha: 0,
@@ -178,8 +179,8 @@ export class ParticleField {
       for (const star of this.constellation.stars) star.active = false;
       for (const p of this.particles) if (p.shape) p.active = false;
     }
-    this.lumLimiter = new FlashLimiter(defaultLimiterOptions(r));
-    this.redLimiter = new FlashLimiter(defaultLimiterOptions(r));
+    this.lumLimiter.setOptions(defaultLimiterOptions(r));
+    this.redLimiter.setOptions(defaultLimiterOptions(r));
   }
 
   private heightFor(midi: number) {
@@ -426,8 +427,8 @@ export class ParticleField {
     // ---- Glows: age and fade. Fade-out spans the last 40% of life (≥ 1.6 s). ----
     const area = 4 * this.opts.aspect;
     const bgLum = relativeLuminance(this.background);
-    let lum = bgLum;
-    let red = 0;
+    let lum = bgLum + this.worldLight.luminance;
+    let red = this.worldLight.red;
     for (const p of this.particles) {
       if (!p.active) continue;
       p.age += dt;

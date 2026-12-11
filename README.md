@@ -1,7 +1,22 @@
-# Color Fingerprint — The Living Musical World
+# Color Fingerprint 3.0 — The Musical Multiverse
 
-**Live: https://color-fingerprint.fun** (Vercel, redeploys on every push to `main`; accounts and data
-in Supabase project `color-fingerprint`, region us-west-1).
+[Production website](https://color-fingerprint.fun) · [Musical Multiverse feature branch](https://github.com/MMM1122/color_fingerprint/tree/feature/musical-multiverse)
+
+## Listen in five worlds
+
+Enter the Musical World, finish sound setup, and open **Scene** during playback. Switching worlds keeps the song, position, volume and personal palette. Choose **Auto — World Effects** to hear the same passage through each world's own artwork.
+
+- **Enchanted Forest · 幻音之森** follows a spotted fawn and butterflies through a moonlit clearing.
+- **Ocean of Sound · 深海幻音** places luminous jellyfish by pitch and stereo position. Fish school in the middle distance and sustained bass stirs a current.
+- **Cosmic Symphony · 宇宙交响** turns chords into groups of stars and connects successive notes until a phrase ends. A ringed planet and moons orbit independently.
+- **Echoes of Ink · 山水有声** deposits mapped pigment and tapered strokes on a misty landscape with bamboo and cranes. Choose light paper or ink-night paper.
+- **Garden of Memories · 记忆花园** grows layered flowers, flowering vines, radial blooms and soft blossoms from musical seeds. Memory Garden keeps mature flowers. Living Garden slowly renews them.
+
+**Music library → Collection** offers picks for the active world. The ink collection includes Shane Ivers's “All The Tea In China”. Each recording carries its credit in the player. [Recording credits](ATTRIBUTION.md)
+
+**Capture My World** in Scene downloads a local PNG of the artwork. Ink, Cosmos and Memory Garden hold the finished piece at the end of a track when repeat is off. Ink and Garden also offer **Clear artwork** and **Replay from blank**. New songs start a fresh composition unless you enable **Keep plants across songs** in Garden. The toolbar fades while listening and returns with pointer movement, touch or keyboard focus.
+
+Structured MIDI supplies independent notes, durations, velocities and pan. Seeking reconstructs a bounded recent score in the active world. Recordings and the microphone supply estimated onsets and a dominant pitch. Seeking clears the recording's observation history. These artistic interpretations use the same personal color map as the forest.
 
 ## Why I made this
 
@@ -29,10 +44,10 @@ Supabase. **To put it live, follow [DEPLOY.md](DEPLOY.md).**
 - **Phase 2:** microphone input, camera view, the voice "ah" timbre, retest flow with a comparison to last
   time, a share card PNG (palette and title only), a calendar reminder for the retest, and iOS audio
   unlock on first tap.
-- **Music library.** “氤氲之森” by CMJ opens the forest. Four recordings by Scott Buckley fill the other listening collections. Experimental Audio contains the three original synthesized studies. Favorites and forest settings are saved on this device. See [recording credits](ATTRIBUTION.md).
+- **Music library.** “氤氲之森” by CMJ opens the forest. The library also includes four recordings by Scott Buckley and a Chinese-inspired instrumental by Shane Ivers. Experimental Audio contains the three original synthesized studies. Favorites and forest settings are saved on this device. See [recording credits](ATTRIBUTION.md).
 - **Forest.** Softly drifting mist, articulated butterflies and a spotted fawn share the existing Three.js scene. A smoothed energy envelope and recent accents control flight, gait and occasional leaps. Hoofprints and flowers fade within a fixed particle pool.
-- **Scenes and effects.** Choose Enchanted Forest, Plain background or Camera independently of the effect. Reduced motion selects soft glow, stills the forest and prevents jumps and bursts.
-  - *Forest Bloom* (default) draws piano sparks, string ribbons, pure-tone rings and voice petals. Musical light uses the current color map.
+- **Scenes and effects.** Choose any artistic world, Plain background or Camera independently of the effect. Reduced motion selects soft glow, stills the forest and prevents jumps and bursts.
+  - *Forest Bloom* (automatic in the forest) draws piano sparks, string ribbons, pure-tone rings and voice petals. Musical light uses the current color map.
   - *Fireworks* bursts into sparks at the pitch height.
   - *Water drops*: each note lands like a drop and sends out rings. Higher notes make smaller, quicker rings.
   - *Constellation*: each note becomes a star at its pitch height in your color; thin lines join the stars
@@ -79,6 +94,7 @@ src/audio/engine.ts         Web Audio via Tone.js: sound gate, volume, playback,
 src/audio/tracks.ts         recording catalog and original experimental scores
 src/audio/noteEvents.ts     per-note color mapping and transport-aligned score cursor
 src/audio/midiWorker.ts     local MIDI import and experimental stereo rendering
+src/visuals/worlds/         lazy factories, world lifecycle, note memory and paintings
 src/visuals/forest.ts       woodland, butterfly instances, deer rig and personal highlights
 src/science/retest.ts       session comparison, retest timing, .ics reminder
 src/science/color.ts        culori conversions, CIELUV (D65), ΔE, OKLab means, hue math

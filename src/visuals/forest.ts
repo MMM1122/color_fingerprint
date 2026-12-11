@@ -4,23 +4,7 @@ import { FawnSprite } from './fawnSprite';
 import { DeerMotion } from './deer';
 import type { FieldInput, ParticleField } from './particles';
 
-export type Environment = 'forest' | 'associator' | 'projector';
-export type ForestSettings = {
-  density: number;
-  trails: boolean;
-  deer: boolean;
-  flowers: boolean;
-  animation: boolean;
-  quality: 'auto' | 'low' | 'high';
-};
-export const forestDefaults: ForestSettings = {
-  density: 1,
-  trails: true,
-  deer: true,
-  flowers: true,
-  animation: true,
-  quality: 'auto',
-};
+import type { WorldSettings } from './worlds/types';
 
 /** A painted clearing, drifting mist, animated wildlife and near-field dust in one orthographic scene. */
 export class Forest {
@@ -105,7 +89,7 @@ export class Forest {
     field: ParticleField,
     input: FieldInput,
     dt: number,
-    settings: ForestSettings,
+    settings: WorldSettings,
     width: number,
     budget: number,
   ) {

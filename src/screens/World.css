@@ -564,3 +564,15 @@
     transition: none;
   }
 }
+.world-panel:has(.world-gallery) { width: min(405px,calc(100% - 24px)); }
+.world-gallery { display:grid;gap:8px;margin-bottom:16px; }
+.world .world-card { display:grid;grid-template-columns:86px 1fr;gap:12px;align-items:center;text-align:left;padding:6px;border:1px solid #a7bda32e;border-radius:10px;background:#152a23;color:#f2f0e3; }
+.world .world-card[aria-pressed=true] { border-color:#d6d39c;background:#263c30; }
+.world-card img {width:100%;height:77px;border-radius:6px;object-fit:cover;}
+.world-card span>* {display:block;}
+.world .world-card small {font-size:.65rem;letter-spacing:.09em;color:#dbcea5;}
+.world-card strong {font-family:Georgia,serif;font-weight:500;font-size:1.02rem;line-height:1.35;}
+.world-card span>span,.world-card em {font-size:.69rem;line-height:1.42;color:#c8d3c8;}
+.world-card em {color:#abb9a9;}
+.art-actions {display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.art-actions button {font-size:.78rem;padding:7px 10px;}

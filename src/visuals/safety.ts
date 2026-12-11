@@ -37,6 +37,8 @@ export class FlashLimiter {
 
   constructor(private o: LimiterOptions) {}
 
+  setOptions(options: LimiterOptions) { this.o = options; }
+
   get current() {
     return this.lum;
   }
