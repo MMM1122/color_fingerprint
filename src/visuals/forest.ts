@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Butterflies, butterflyCount } from './butterflies';
-import { FawnSprite } from './fawnSprite';
+import { FAWN_HEIGHT, FawnSprite } from './fawnSprite';
 import { DeerMotion } from './deer';
 import type { FieldInput, ParticleField } from './particles';
 
@@ -110,9 +110,9 @@ export class Forest {
     const step = this.motion.step(dt, this.energy, input.onset && !input.silent, still, a);
     this.deer.visible = settings.deer;
     this.turn += (this.motion.facing - this.turn) * (1 - Math.exp(-dt * 7));
-    this.deer.scale.set(0.53 * this.turn, 0.35, 1);
+    this.deer.scale.set(FAWN_HEIGHT * 1.5 * this.turn, FAWN_HEIGHT, 1);
     this.deer.position.set(this.motion.x, -0.39 + this.motion.height, 0);
-    this.fawn.update(this.motion, this.age, still);
+    this.fawn.update(this.motion, this.age, still, dt);
     if (!still && !input.silent && input.color) {
       if (step && settings.deer) {
         field.woodlandMark('hoof', this.motion.x, -0.55, input.color, 0.028, 2.5);

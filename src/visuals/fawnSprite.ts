@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { DeerMotion } from './deer';
+import { STRIDE_PER_UNIT, type DeerMotion } from './deer';
 import RIG from './fawnRig.json';
 
 /**
@@ -15,6 +15,7 @@ interface LegSpec {
   atlas: number[]; // x, y, width, height in the atlas
   source: number[]; // left, top, right, bottom in the painting
   pivot: number[]; // joint in the painting
+  hoof: number[]; // bottom of the hoof in the painting
   phase: number; // lateral-sequence walk: hind near, front near, hind far, front far
   front: boolean;
   near: boolean;
@@ -25,17 +26,55 @@ const gait: Record<LegName, Pick<LegSpec, 'phase' | 'front' | 'near'>> = {
   hindFar: { phase: Math.PI, front: false, near: false },
   frontFar: { phase: (3 * Math.PI) / 2, front: true, near: false },
 };
+/** Where each leg sits in a trot: diagonal pairs move together (near hind with far front). */
+const TROT_PHASE: Record<LegName, number> = { hindNear: 0, frontNear: Math.PI, hindFar: Math.PI, frontFar: 2 * Math.PI };
 export const FAWN_LEGS = Object.fromEntries(
-  (Object.keys(gait) as LegName[]).map((name) => [name, { ...RIG.legs[name], ...gait[name] }]),
-) as Record<LegName, LegSpec>;
-/** Swing (radians) and knee lift for one leg. Pure so the gait can be tested without WebGL. */
-export function legPose(spec: Pick<LegSpec, 'phase' | 'front'>, stride: number, amplitude: number, tuck: number) {
-  const phase = stride + spec.phase;
-  const swing = Math.sin(phase) * 0.22 * amplitude;
-  // The hoof lifts only while the leg travels forward (the swing phase), never while it bears weight.
-  const lift = Math.max(0, Math.cos(phase)) * amplitude;
+  (Object.keys(gait) as LegName[]).map((name) => [name, { ...RIG.legs[name], ...gait[name], trotPhase: TROT_PHASE[name] }]),
+) as Record<LegName, LegSpec & { trotPhase: number }>;
+
+/** World height of the painting; the forest scales the rig to this. */
+export const FAWN_HEIGHT = 0.35;
+/** Painting pixels the body travels in one full gait cycle. */
+const CYCLE_PX = ((2 * Math.PI) / STRIDE_PER_UNIT) * (SOURCE.height / FAWN_HEIGHT);
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/**
+ * Swing angle (radians, in painting pixels) and knee fold (0 to 1) for one leg. While a hoof bears weight it
+ * slides back at exactly the body's ground speed, so it stays planted; then it lifts, folds and eases forward.
+ * `trot` blends from the four-beat walk (0) to the diagonal trot (1). Pure so the gait can be tested without WebGL.
+ */
+export function legPose(
+  spec: Pick<LegSpec, 'phase' | 'front' | 'pivot' | 'hoof'> & { trotPhase?: number },
+  stride: number,
+  amplitude: number,
+  tuck: number,
+  trot = 0,
+) {
+  const offset = spec.phase + ((spec.trotPhase ?? spec.phase) - spec.phase) * trot;
+  const u = (((stride + offset) / (2 * Math.PI)) % 1 + 1) % 1;
+  const stance = 0.62 - 0.12 * trot; // share of the cycle each hoof is on the ground
+  const reach = stance * CYCLE_PX; // hoof travel relative to the body while planted
+  let x: number;
+  let lift = 0;
+  if (u < stance) x = reach / 2 - (reach * u) / stance;
+  else {
+    const s = (u - stance) / (1 - stance);
+    x = -reach / 2 + reach * smooth(s);
+    lift = Math.sin(Math.PI * s);
+  }
+  // Rotate the joint-to-hoof line so the hoof lands exactly `x` pixels from where it was painted.
+  const dx = spec.hoof[0] - spec.pivot[0];
+  const dy = spec.hoof[1] - spec.pivot[1];
+  const length = Math.hypot(dx, dy);
+  const rest = Math.atan2(dx, dy);
+  const target = Math.asin(Math.max(-0.95, Math.min(0.95, (dx + x * amplitude) / length)));
+  const swing = amplitude ? target - rest : 0;
   const leap = tuck * (spec.front ? 0.55 : -0.45);
-  return { angle: swing + leap, bend: lift * 0.55 + Math.abs(tuck) * 0.6 };
+  // Rotating a leg raises or sinks its hoof; stretch it a touch so a planted hoof stays on the ground line.
+  // A lifted hind leg also draws up a little, standing in for the hock and hip flexing above the cut.
+  const level = Math.cos(rest) / Math.cos(rest + swing + leap);
+  const draw = 1 - (spec.front ? 0.03 : 0.13) * lift * amplitude;
+  return { angle: swing + leap, bend: Math.min(1, lift * amplitude + Math.abs(tuck) * 0.8), stretch: level * draw };
 }
 const toUnit = (x: number, y: number) => new THREE.Vector2(x / SOURCE.width - 0.5, 0.5 - y / SOURCE.height);
 
@@ -56,9 +95,11 @@ export class FawnSprite {
   private texture = new THREE.TextureLoader().load('sprites/deer/fawn-rig.png');
   private head = { value: new THREE.Vector2() };
   private bob = { value: 0 };
+  private painting = { value: new THREE.Vector2(SOURCE.width, SOURCE.height) };
   private bodyGeometry = quad(0, 0, SOURCE.width, SOURCE.height, 24);
   private bodyMaterial = this.material();
-  private legs: { spec: LegSpec; mesh: THREE.Mesh; bend: { value: number } }[] = [];
+  private legs: { spec: (typeof FAWN_LEGS)[LegName]; mesh: THREE.Mesh; bend: { value: number }; angle: { value: number }; stretch: { value: number } }[] = [];
+  private trot = 0;
   readonly mesh = new THREE.Group();
   constructor() {
     this.texture.colorSpace = THREE.SRGBColorSpace;
@@ -88,7 +129,7 @@ export class FawnSprite {
       const spec = FAWN_LEGS[name];
       const [ax, ay, aw, ah] = spec.atlas;
       const [left, top, right, bottom] = spec.source;
-      const geometry = quad(ax, ay, aw, ah, 12);
+      const geometry = quad(ax, ay, aw, ah, 32);
       // Size the quad to its painted extent and move the joint to the origin.
       const size = new THREE.Vector2((right - left) / SOURCE.width, (bottom - top) / SOURCE.height);
       const pivot = toUnit(spec.pivot[0], spec.pivot[1]);
@@ -96,29 +137,43 @@ export class FawnSprite {
       geometry.scale(size.x, size.y, 1);
       geometry.translate(center.x - pivot.x, center.y - pivot.y, 0);
       const bend = { value: 0 };
+      const angle = { value: 0 };
+      const stretch = { value: 1 };
       const material = this.material();
-      const length = size.y;
+      // Per-leg constants are uniforms, not baked into the source: three.js shares one compiled program
+      // between materials whose onBeforeCompile text matches, so baked values would all come from one leg.
+      const shape = {
+        // Leg length in painting pixels, the knee down the leg (0 at the joint, 1 at the hoof: the front
+        // carpus or the hind fetlock) and how far it folds.
+        value: new THREE.Vector3(size.y * SOURCE.height, spec.front ? 0.36 : 0.76, spec.front ? 0.95 : 0.35),
+      };
       material.onBeforeCompile = (shader) => {
-        shader.uniforms.bend = bend;
-        shader.uniforms.bob = this.bob;
+        Object.assign(shader.uniforms, { bend, angle, stretch, shape, bob: this.bob, painting: this.painting });
         shader.vertexShader =
-          'uniform float bend; uniform float bob;\n' +
+          'uniform float bend; uniform float angle; uniform float stretch; uniform float bob; uniform vec3 shape; uniform vec2 painting;\n' +
+          'vec2 turn(vec2 p,float a){float c=cos(a),s=sin(a);return vec2(c*p.x-s*p.y,s*p.x+c*p.y);}\n' +
           shader.vertexShader.replace(
             '#include <begin_vertex>',
             `
           vec3 transformed=position;
-          // Distance down the leg from the joint, 0 to 1. The lower leg folds back under the joint.
-          float d=clamp(-position.y/${length.toFixed(4)},0.,1.);
-          float fold=smoothstep(.3,1.,d)*bend;
-          transformed.x-=fold*${(length * 0.32).toFixed(4)}*${spec.front ? '1.' : '.5'};
-          transformed.y+=fold*${(length * 0.16).toFixed(4)}+bob;
+          // Work in painting pixels so rotations stay rigid instead of shearing with the sprite's aspect.
+          vec2 q=position.xy*painting;
+          float d=clamp(-q.y/shape.x,0.,1.);
+          // The lower leg folds back about the knee, blended over a short span so the bend stays smooth.
+          float w=smoothstep(shape.y-.1,shape.y+.1,d);
+          vec2 k=vec2(0.,-shape.y*shape.x);
+          q=k+turn(q-k,-bend*shape.z*w);
+          q=turn(q,angle);
+          q.y*=stretch;
+          transformed.xy=q/painting;
+          transformed.y+=bob;
         `,
           );
       };
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(pivot.x, pivot.y, 0);
       mesh.renderOrder = spec.near ? -2 : -4;
-      this.legs.push({ spec, mesh, bend });
+      this.legs.push({ spec, mesh, bend, angle, stretch });
       this.mesh.add(mesh);
     }
     this.mesh.add(body);
@@ -132,13 +187,16 @@ export class FawnSprite {
       side: THREE.DoubleSide,
     });
   }
-  update(m: Pick<DeerMotion, 'stride' | 'speed' | 'height' | 'state' | 'elapsed'>, time: number, still: boolean) {
-    const amplitude = still ? 0 : Math.min(1, m.speed * 7);
+  update(m: Pick<DeerMotion, 'stride' | 'speed' | 'height' | 'state' | 'elapsed'>, time: number, still: boolean, dt = 1 / 60) {
+    // Full stride as soon as the fawn is really moving; legs settle back to the painted pose as it stops.
+    const amplitude = still ? 0 : Math.min(1, m.speed / 0.03);
     const tuck = Math.min(1, m.height * 6);
+    this.trot += ((m.state === 'trotting' ? 1 : 0) - this.trot) * (1 - Math.exp(-dt * 3));
     for (const leg of this.legs) {
-      const pose = legPose(leg.spec, m.stride, amplitude, tuck);
-      leg.mesh.rotation.z = pose.angle;
+      const pose = legPose(leg.spec, m.stride, amplitude, tuck, this.trot);
+      leg.angle.value = pose.angle;
       leg.bend.value = pose.bend;
+      leg.stretch.value = pose.stretch;
     }
     // A slight rise and fall with each footfall, plus breathing at rest.
     this.bob.value = still ? 0 : 0.004 * Math.abs(Math.sin(m.stride)) * amplitude + 0.002 * Math.sin(time * 1.6);
