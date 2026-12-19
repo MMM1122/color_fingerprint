@@ -15,6 +15,7 @@ interface LegSpec {
   atlas: number[]; // x, y, width, height in the atlas
   source: number[]; // left, top, right, bottom in the painting
   pivot: number[]; // joint in the painting
+  hoof?: number[]; // bottom of the hoof (from the rig script)
   phase: number; // lateral-sequence walk: hind near, front near, hind far, front far
   front: boolean;
   near: boolean;
@@ -35,7 +36,8 @@ export function legPose(spec: Pick<LegSpec, 'phase' | 'front'>, stride: number, 
   // The hoof lifts only while the leg travels forward (the swing phase), never while it bears weight.
   const lift = Math.max(0, Math.cos(phase)) * amplitude;
   const leap = tuck * (spec.front ? 0.55 : -0.45);
-  return { angle: swing + leap, bend: lift * 0.55 + Math.abs(tuck) * 0.6 };
+  // Hind hooves pick up clearly instead of dragging; front legs keep their original small lift.
+  return { angle: swing + leap, bend: lift * (spec.front ? 0.55 : 1) + Math.abs(tuck) * 0.6 };
 }
 const toUnit = (x: number, y: number) => new THREE.Vector2(x / SOURCE.width - 0.5, 0.5 - y / SOURCE.height);
 
@@ -97,21 +99,30 @@ export class FawnSprite {
       geometry.translate(center.x - pivot.x, center.y - pivot.y, 0);
       const bend = { value: 0 };
       const material = this.material();
-      const length = size.y;
+      // Fold shape as uniforms: three.js shares one compiled program between materials whose
+      // onBeforeCompile text matches, so values baked into the source would all come from one leg.
+      // The front legs keep exactly the fold they have always shown; the hind legs draw up higher.
+      const hindLength = (RIG.legs.hindFar.source[3] - RIG.legs.hindFar.source[1]) / SOURCE.height;
+      const shape = {
+        value: spec.front
+          ? new THREE.Vector3(hindLength, hindLength * 0.32 * 0.5, hindLength * 0.16)
+          : new THREE.Vector3(size.y, size.y * 0.06, size.y * 0.3),
+      };
       material.onBeforeCompile = (shader) => {
         shader.uniforms.bend = bend;
         shader.uniforms.bob = this.bob;
+        shader.uniforms.shape = shape;
         shader.vertexShader =
-          'uniform float bend; uniform float bob;\n' +
+          'uniform float bend; uniform float bob; uniform vec3 shape;\n' +
           shader.vertexShader.replace(
             '#include <begin_vertex>',
             `
           vec3 transformed=position;
           // Distance down the leg from the joint, 0 to 1. The lower leg folds back under the joint.
-          float d=clamp(-position.y/${length.toFixed(4)},0.,1.);
+          float d=clamp(-position.y/shape.x,0.,1.);
           float fold=smoothstep(.3,1.,d)*bend;
-          transformed.x-=fold*${(length * 0.32).toFixed(4)}*${spec.front ? '1.' : '.5'};
-          transformed.y+=fold*${(length * 0.16).toFixed(4)}+bob;
+          transformed.x-=fold*shape.y;
+          transformed.y+=fold*shape.z+bob;
         `,
           );
       };
