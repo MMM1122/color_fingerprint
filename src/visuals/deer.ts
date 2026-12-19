@@ -9,8 +9,6 @@ export type DeerState =
   | 'leaping'
   | 'landing'
   | 'resting';
-/** Stride radians per world unit travelled: one gait cycle covers 2π / STRIDE_PER_UNIT. */
-export const STRIDE_PER_UNIT = 130;
 export class DeerMotion {
   state: DeerState = 'idle';
   x = 0.14;
@@ -90,7 +88,7 @@ export class DeerMotion {
       this.facing = -Math.sign(this.x);
     }
     const distance = this.speed * dt;
-    this.stride += distance * STRIDE_PER_UNIT;
+    this.stride += distance * 43;
     this.sinceStep += distance;
     if (this.sinceStep > 0.14) {
       footprint = true;
