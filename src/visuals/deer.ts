@@ -10,7 +10,7 @@ export type DeerState =
   | 'landing'
   | 'resting';
 /** Stride radians per world unit travelled: one gait cycle covers 2π / STRIDE_PER_UNIT. */
-export const STRIDE_PER_UNIT = 80;
+export const STRIDE_PER_UNIT = 130;
 export class DeerMotion {
   state: DeerState = 'idle';
   x = 0.14;

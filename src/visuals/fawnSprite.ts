@@ -73,8 +73,8 @@ export function legPose(
   // Rotating a leg raises or sinks its hoof; stretch it a touch so a planted hoof stays on the ground line.
   // A lifted hind leg also draws up a little, standing in for the hock and hip flexing above the cut.
   const level = Math.cos(rest) / Math.cos(rest + swing + leap);
-  const draw = 1 - (spec.front ? 0.03 : 0.13) * lift * amplitude;
-  return { angle: swing + leap, bend: Math.min(1, lift * amplitude + Math.abs(tuck) * 0.8), stretch: level * draw };
+  const draw = 1 - (spec.front ? 0.02 : 0.07) * lift * amplitude;
+  return { angle: swing + leap, bend: Math.min(1, lift * amplitude * (0.35 + 0.3 * trot) + Math.abs(tuck) * 0.8), stretch: level * draw };
 }
 const toUnit = (x: number, y: number) => new THREE.Vector2(x / SOURCE.width - 0.5, 0.5 - y / SOURCE.height);
 
